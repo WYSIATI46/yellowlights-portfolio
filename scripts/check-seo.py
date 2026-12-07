@@ -74,6 +74,12 @@ assert f'Sitemap: {ORIGIN}/sitemap.xml' in robots
 descriptions = set()
 titles = set()
 audio_count = 0
+# Editorially deferred audio must not appear in either HTML or hydrated pages.
+written_only_paths = {f'/journal/{slug}' for slug in [
+    'knowing-your-biases', 'human-oversight-ai',
+    'two-systems-one-mind', 'psychology-of-thinking-different',
+]}
+missing_approved_audio = []
 for url in urls:
     path = urlsplit(url).path
     if path in artifact_paths:
@@ -111,9 +117,17 @@ for url in urls:
         assert 'datePublished' not in schema and 'dateModified' not in schema
         assert any(tag == 'article' for tag, _ in page.tags), path
         assert len(' '.join(page.texts)) > 3000, path
-        audio, = [attrs for tag, attrs in page.tags if tag == 'audio']
-        assert audio['src'].startswith('https://') and audio['src'].endswith('.m4a'), path
-        audio_count += 1
+        audio_sources = [attrs for tag, attrs in page.tags if tag == 'audio']
+        if path in written_only_paths:
+            assert not audio_sources, f'{path}: deferred audio must not appear'
+            assert 'Listen to the discussion' not in html, f'{path}: orphaned player heading'
+            assert 'AI-generated audio overview' not in html, f'{path}: misleading audio disclosure'
+        elif not audio_sources:
+            missing_approved_audio.append(path)
+        else:
+            audio, = audio_sources
+            assert audio['src'].startswith('https://') and audio['src'].endswith('.m4a'), path
+            audio_count += 1
     else:
         links = {attrs.get('href') for tag, attrs in page.tags if tag == 'a'}
         featured = re.findall(r'\bslug:\s*[\'\"]([^\'\"]+)', Path('constants.tsx').read_text())
@@ -128,4 +142,5 @@ if BASE:
         assert error.code == 404
         assert 'noindex' in error.read().decode()
 
-print(f'PASS: {len(urls)} sitemap URLs ({len(urls) - len(artifact_paths)} prerendered pages, {len(artifact_paths)} proxied artifacts); {audio_count} article bodies/audio sources; unique portfolio metadata, canonical URLs, JSON-LD, sitemap and robots' + (' HTTP content types, artifact routes and Journal 404.' if BASE else '.'))
+print(f'PASS: {len(urls)} sitemap URLs ({len(urls) - len(artifact_paths)} prerendered pages, {len(artifact_paths)} proxied artifacts); {len(urls) - len(artifact_paths) - 1} article bodies, {audio_count} hosted audio sources; unique portfolio metadata, canonical URLs, JSON-LD, sitemap and robots' + (' HTTP content types, artifact routes and Journal 404.' if BASE else '.'))
+assert not missing_approved_audio, f'Release blocked: approved audio still needs permanent hosting: {missing_approved_audio}'
