@@ -24,6 +24,12 @@ import mostCitedManSunstein from './articles/most-cited-man-sunstein.md?raw';
 import michaelLewis from './articles/michael-lewis.md?raw';
 import failureToDisagree from './articles/failure-to-disagree.md?raw';
 
+import terriblePredictions from './articles/terrible-predictions.md?raw';
+import knowingYourBiases from './articles/knowing-your-biases.md?raw';
+import humanOversightAi from './articles/human-oversight-ai.md?raw';
+import twoSystemsOneMind from './articles/two-systems-one-mind.md?raw';
+import psychologyOfThinkingDifferent from './articles/psychology-of-thinking-different.md?raw';
+
 export interface Article {
   id: string;
   slug: string;
@@ -415,5 +421,56 @@ export const ARTICLES: Article[] = [
       downloadUrl: "https://v6sltbivoauquric.public.blob.vercel-storage.com/journal/Too_Good_To_Go_Sells_Uncertainty_96k-QKybzcDGgQtuun2gs5I1HAxQHkIL8d.m4a?download=1",
       durationSeconds: 1309.094603,
     },
+  },
+  {
+    id: "26",
+    slug: "terrible-predictions",
+    title: "Why Smart People Make Terrible Predictions",
+    subtitle: "Even the world's leading experts on judgment underestimate their own projects. The inside view, the outside view, and the discipline of forecasting.",
+    date: "December 2026",
+    readTime: "12 min read",
+    content: terriblePredictions,
+    audio: {
+      title: "Why Smart People Miss Project Deadlines",
+      url: "https://v6sltbivoauquric.public.blob.vercel-storage.com/Why_Smart_People_Miss_Project_Deadlines%20%281%29.m4a",
+      downloadUrl: "https://v6sltbivoauquric.public.blob.vercel-storage.com/Why_Smart_People_Miss_Project_Deadlines%20%281%29.m4a?download=1",
+      durationSeconds: 1453.453061,
+    },
+  },
+  {
+    id: "27",
+    slug: "knowing-your-biases",
+    title: "Why Knowing Your Biases Won't Stop Them",
+    subtitle: "Understanding cognitive biases is not the same as overcoming them. What the science tells us about education, practice, feedback, and decision architecture.",
+    date: "December 2026",
+    readTime: "10 min read",
+    content: knowingYourBiases,
+  },
+  {
+    id: "28",
+    slug: "human-oversight-ai",
+    title: "When Human Oversight Makes AI Worse",
+    subtitle: "Human oversight is not an automatic safeguard. The emerging science of human-AI collaboration reveals where judgment adds value and where it gets in the way.",
+    date: "December 2026",
+    readTime: "13 min read",
+    content: humanOversightAi,
+  },
+  {
+    id: "29",
+    slug: "two-systems-one-mind",
+    title: "Two Systems, One Mind: When to Trust Your Gut",
+    subtitle: "Fast thinking is not inherently flawed, and slow thinking is not inherently superior. Understanding when intuition deserves our confidence.",
+    date: "December 2026",
+    readTime: "11 min read",
+    content: twoSystemsOneMind,
+  },
+  {
+    id: "30",
+    slug: "psychology-of-thinking-different",
+    title: "The Psychology of Thinking Different: Apple's Fifty-Year Experiment",
+    subtitle: "From the single-button mouse to autonomous AI agents, Apple's history offers lessons in designing technology around the capabilities and limitations of the human mind.",
+    date: "December 2026",
+    readTime: "32 min read",
+    content: psychologyOfThinkingDifferent,
   },
 ];
