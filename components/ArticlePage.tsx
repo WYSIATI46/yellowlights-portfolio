@@ -58,6 +58,11 @@ const ArticlePage: React.FC = () => {
             {article.subtitle}
           </p>
           {article.audio && <ArticleAudioPlayer {...article.audio} />}
+          {article.audio?.editorialNote && (
+            <p className="mt-4 text-sm font-light leading-relaxed text-zinc-500">
+              {article.audio.editorialNote}
+            </p>
+          )}
         </div>
       </header>
 

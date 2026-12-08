@@ -43,6 +43,7 @@ export interface Article {
     url: string;
     downloadUrl: string;
     durationSeconds: number;
+    editorialNote?: string;
   };
 }
 
@@ -445,6 +446,12 @@ export const ARTICLES: Article[] = [
     date: "December 2026",
     readTime: "10 min read",
     content: knowingYourBiases,
+    audio: {
+      title: "Why Knowing Your Biases Won't Stop Them",
+      url: "https://v6sltbivoauquric.public.blob.vercel-storage.com/Why_Knowing_Your_Biases_Won_t_Stop_Them_96k.m4a",
+      downloadUrl: "https://v6sltbivoauquric.public.blob.vercel-storage.com/Why_Knowing_Your_Biases_Won_t_Stop_Them_96k.m4a?download=1",
+      durationSeconds: 1307.213787,
+    },
   },
   {
     id: "28",
@@ -454,6 +461,13 @@ export const ARTICLES: Article[] = [
     date: "December 2026",
     readTime: "13 min read",
     content: humanOversightAi,
+    audio: {
+      title: "Why Human AI Oversight Backfires",
+      url: "https://v6sltbivoauquric.public.blob.vercel-storage.com/Why_Human_AI_Oversight_Backfires.m4a",
+      downloadUrl: "https://v6sltbivoauquric.public.blob.vercel-storage.com/Why_Human_AI_Oversight_Backfires.m4a?download=1",
+      durationSeconds: 1500.496689,
+      editorialNote: "The hiring-diversity researchers used surnames as a proxy for geographical background; the study does not establish that the hiring algorithm used surnames or ZIP codes. Research on AI-induced changes in judgment does not establish structural brain changes, and avoiding algorithmic explanations does not remove legal accountability.",
+    },
   },
   {
     id: "29",
@@ -463,6 +477,12 @@ export const ARTICLES: Article[] = [
     date: "December 2026",
     readTime: "11 min read",
     content: twoSystemsOneMind,
+    audio: {
+      title: "When to Trust Your Gut",
+      url: "https://v6sltbivoauquric.public.blob.vercel-storage.com/When_to_Trust_Your_Gut_96k.m4a",
+      downloadUrl: "https://v6sltbivoauquric.public.blob.vercel-storage.com/When_to_Trust_Your_Gut_96k.m4a?download=1",
+      durationSeconds: 1517.679456,
+    },
   },
   {
     id: "30",
@@ -472,5 +492,12 @@ export const ARTICLES: Article[] = [
     date: "December 2026",
     readTime: "32 min read",
     content: psychologyOfThinkingDifferent,
+    audio: {
+      title: "How Apple Designs for Human Brains",
+      url: "https://v6sltbivoauquric.public.blob.vercel-storage.com/How_Apple_Designs_for_Human_Brains.m4a",
+      downloadUrl: "https://v6sltbivoauquric.public.blob.vercel-storage.com/How_Apple_Designs_for_Human_Brains.m4a?download=1",
+      durationSeconds: 1497.896054,
+      editorialNote: "Apple's functional organizational structure was introduced under Steve Jobs in 1997 and retained under Tim Cook.",
+    },
   },
 ];
