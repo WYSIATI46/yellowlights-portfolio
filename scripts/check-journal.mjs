@@ -19,10 +19,6 @@ const newArticleSlugs = new Set([
   'terrible-predictions', 'knowing-your-biases', 'human-oversight-ai',
   'two-systems-one-mind', 'psychology-of-thinking-different',
 ]);
-const writtenOnlySlugs = new Set([
-  'knowing-your-biases', 'human-oversight-ai',
-  'two-systems-one-mind', 'psychology-of-thinking-different',
-]);
 const server = await createServer({
   server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true, include: [] },
@@ -43,7 +39,6 @@ try {
     }
   }
   const normalize = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const missingApprovedAudio = [];
   for (const article of ARTICLES) {
     const card = BLOG_POSTS.find(({ slug }) => slug === article.slug);
     if (card) {
@@ -60,10 +55,7 @@ try {
       const narrative = article.content.split(/^## (?:Footnotes|References|Sources|Selected Sources).*$/m)[0];
       assert.equal(article.readTime, `${Math.ceil(narrative.trim().split(/\s+/).length / 225)} min read`);
     }
-    if (writtenOnlySlugs.has(article.slug)) {
-      assert.equal(article.audio, undefined, `${article.slug}: deferred audio must remain absent`);
-    } else if (!article.audio) missingApprovedAudio.push(article.slug);
-    else assert.ok(article.audio.url.startsWith('https://v6sltbivoauquric.public.blob.vercel-storage.com/'));
+    assert.ok(article.audio?.url.startsWith('https://v6sltbivoauquric.public.blob.vercel-storage.com/'), `${article.slug}: permanent audio required`);
     if (article.audio) {
       assert.ok(article.audio.durationSeconds > 0);
       assert.equal(article.audio.downloadUrl, `${article.audio.url}?download=1`);
@@ -95,8 +87,7 @@ try {
   assert.ok(intuition.content.includes('$1.10'));
   assert.match(intuition.content, /(?:five|5) cents/i);
   assert.ok(!intuition.content.includes('$110'));
-  console.log('PASS: 28 ordered cards, 30 routes, two archives, unique IDs/slugs, matching metadata, footnotes, read times, approved/deferred audio disposition, verbatim biography and correct bat-and-ball problem.');
-  assert.deepEqual(missingApprovedAudio, [], `Release blocked: approved audio still needs permanent hosting: ${missingApprovedAudio.join(', ')}`);
+  console.log('PASS: 28 ordered cards, 30 routes, two archives, unique IDs/slugs, matching metadata, footnotes, read times, 30 permanent audio overviews, verbatim biography and correct bat-and-ball problem.');
 } finally {
   await server.close();
 }
