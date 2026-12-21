@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAIHandler } from '../server/ai/service.mjs';
+const ORIGIN = 'https://yl-preview.vercel.app';
+const env = {
+  VERCEL_ENV: 'preview', VERCEL_URL: 'yl-preview.vercel.app',
+  YL_AI_ENABLED: 'true', ANTHROPIC_API_KEY: 'test-provider-key',
+  UPSTASH_REDIS_REST_URL: 'https://redis.example.test', UPSTASH_REDIS_REST_TOKEN: 'test-redis-token'
+};
+const record = {
+  action: 'reasoning-coach.review',
+  context: { decision: 'Review a manufacturing outsourcing decision', type: 'Business Strategy', stakes: 'High' },
+  data: { goal: 'Improve quality', options: ['Keep','Outsource','Pilot'], assumptions: 'Capacity', evidence: 'Small sample', forecast: { best: 'Improves', base: 'Unchanged', worst: 'Falls' }, biases: ['confirmation'], commit: 'Run a pilot' }
+};
+const questions = ['What is your comparison group?', 'What evidence would reverse your judgment?', 'What would trigger stopping the pilot?'];
+const provider = () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ questions }) }], usage: { input_tokens: 220, output_tokens: 35 } });
+const request = ({ body = record, origin = ORIGIN, method = 'POST', headers = {} } = {}) => new Request(ORIGIN+'/api/ai', {
+  method, headers: { origin, 'sec-fetch-site': 'same-origin', 'x-vercel-forwarded-for': '203.0.113.12', 'content-type': 'application/json', ...headers },
+  ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {})
+});
+function harness({ overrides = {}, redisResult = 0, redisStatus = 200, response = provider(), providerStatus = 200, providerThrows } = {}) {
+  const calls = [], logs = [];
+  const handle = createAIHandler({ env: {...env,...overrides}, clock: () => new Date('2026-12-21T22:00:00Z'), logger: s => logs.push(JSON.parse(s)), fetcher: async (url, options) => {
+    calls.push({ url, body: JSON.parse(options.body), headers: options.headers });
+    if (url === env.UPSTASH_REDIS_REST_URL) return Response.json({ result: redisResult }, { status: redisStatus });
+    assert.equal(url, 'https://api.anthropic.com/v1/messages');
+    if (providerThrows) throw providerThrows;
+    return Response.json(response, { status: providerStatus });
+  }});
+  return { handle, calls, logs };
+}
+test('success: reserve first, fixed model and prompt, bounded output, validate response, log only metadata', async () => {
+  const h = harness(); const res = await h.handle(request());
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { questions }); assert.equal(res.headers.get('cache-control'),'no-store');
+  assert.equal(h.calls.length, 2); assert.equal(h.calls[0].body[0], 'EVAL'); assert.equal(h.calls[0].body[2], '3');
+  assert.ok(h.calls[0].body[3].includes('2026-12')); assert.ok(h.calls[0].body[4].includes('2026-12-21'));
+  assert.ok(!h.calls[0].body.join(' ').includes('203.0.113.12'));
+  assert.equal(h.calls[1].body.model, 'claude-haiku-5-5'); assert.equal(h.calls[1].body.max_tokens, 640);
+  assert.equal(h.calls[1].body.messages.length, 1); assert.equal(h.calls[1].body.output_config.format.type,'json_schema');
+  assert.equal(h.logs[0].inputTokens, 220); assert.equal(h.logs[0].outputTokens, 35);
+  assert.ok(!JSON.stringify(h.logs).includes('manufacturing')); assert.ok(!JSON.stringify(h.logs).includes('test-provider-key'));
+});
+for (const [name,overrides] of [
+  ['disabled', { YL_AI_ENABLED: 'false' }],
+  ['production requires second enable flag', { VERCEL_ENV: 'production' }],
+  ['missing provider key', { ANTHROPIC_API_KEY: '' }],
+  ['missing quota store', { UPSTASH_REDIS_REST_TOKEN: '' }],
+  ['unapproved model', { YL_AI_MODEL: 'arbitrary-model' }],
+  ['invalid quota config', { YL_AI_MONTHLY_REQUESTS: '10000000' }]
+]) test(name+' fails closed', async () => {
+  const h=harness({overrides}); assert.equal((await h.handle(request())).status,503); assert.equal(h.calls.length,0);
+});
+for (const [name,opts,status] of [
+  ['GET', {method:'GET'},405],
+  ['cross origin', {origin:'https://attacker.example'},403],
+  ['spoofed cross-site header', {headers:{'sec-fetch-site':'cross-site'}},403],
+  ['unsupported content type', {headers:{'content-type':'text/plain'}},415],
+  ['unknown action', {body:{...record,action:'chat'}},400],
+  ['arbitrary model parameter', {body:{...record,model:'expensive'}},400],
+  ['malformed JSON', {body:'{bad'},400],
+  ['missing field', {body:{...record,context:{decision:'x'}}},400],
+  ['overlong field', {body:{...record,context:{...record.context,decision:'x'.repeat(2001)}}},400],
+  ['oversized body', {body:'x'.repeat(12001)},413],
+  ['missing trusted IP', {headers:{'x-vercel-forwarded-for':''}},503]
+]) test(name+' rejected without provider call', async () => {
+  const h=harness(); assert.equal((await h.handle(request(opts))).status,status); assert.equal(h.calls.length,0);
+});
+for (const result of [1,2,3]) test('quota denial '+result+' blocks provider',async()=>{
+  const h=harness({redisResult:result}); const res=await h.handle(request()); assert.equal(res.status,429);
+  assert.ok(Number(res.headers.get('retry-after'))>0); assert.equal(h.calls.length,1);
+});
+test('quota store failure does not fall back to unlimited traffic',async()=>{
+  const h=harness({redisStatus:503}); assert.equal((await h.handle(request())).status,503); assert.equal(h.calls.length,1);
+});
+test('provider refusal or invalid JSON does not become fake questions',async()=>{
+  for (const response of [
+    {...provider(),stop_reason:'max_tokens'},
+    {...provider(),content:[{type:'text',text:'not json'}]},
+    {...provider(),content:[{type:'text',text:JSON.stringify({questions:['duplicate','duplicate','duplicate']})}]},
+    {...provider(),content:[{type:'text',text:JSON.stringify({questions:['one']})}]}
+  ]) {
+    const h=harness({response}); const res=await h.handle(request()); assert.equal(res.status,502); assert.equal((await res.json()).questions,undefined);
+    assert.equal(h.calls.length,2);
+  }
+});
+test('provider 429 sanitized, no automatic retry',async()=>{
+  const h=harness({providerStatus:429,response:{error:'SECRET billing detail'}}); const res=await h.handle(request());
+  assert.equal(res.status,503); assert.ok(!(await res.text()).includes('SECRET')); assert.equal(h.calls.length,2);
+});
+test('provider timeout sanitized, no automatic retry',async()=>{
+  const h=harness({providerThrows:new DOMException('timed out','TimeoutError')}); assert.equal((await h.handle(request())).status,504); assert.equal(h.calls.length,2);
+});
