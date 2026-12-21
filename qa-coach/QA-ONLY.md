@@ -1,0 +1,1 @@
+This folder is a test fixture from WYSIATI46/yl-app-reasoning-coach commit 965f159813fa1e79f0a38c2763c4ea62600bd390. It runs the real coach client on the actual shared portfolio API origin without bypassing preview authentication. Never merge this QA branch into main. No secrets in source.
