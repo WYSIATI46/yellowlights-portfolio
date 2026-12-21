@@ -95,13 +95,18 @@ function config(env) {
       !['preview','production'].includes(env.VERCEL_ENV) ||
       (env.VERCEL_ENV === 'production' && env.YL_AI_PRODUCTION_ENABLED !== 'true')) throw unavailable();
   const model = env.YL_AI_MODEL || DEFAULT_MODEL;
-  if (!APPROVED_MODELS.has(model) || !env.ANTHROPIC_API_KEY || !env.UPSTASH_REDIS_REST_TOKEN || !env.UPSTASH_REDIS_REST_URL) throw unavailable();
+  // Vercel Marketplace's Upstash integration uses KV_REST_API_* names.
+  // Prefer a complete explicit pair, never mix credentials across stores.
+  const useExplicit = env.UPSTASH_REDIS_REST_URL !== undefined || env.UPSTASH_REDIS_REST_TOKEN !== undefined;
+  const redisURL = useExplicit ? env.UPSTASH_REDIS_REST_URL : env.KV_REST_API_URL;
+  const redisToken = useExplicit ? env.UPSTASH_REDIS_REST_TOKEN : env.KV_REST_API_TOKEN;
+  if (!APPROVED_MODELS.has(model) || !env.ANTHROPIC_API_KEY || !redisToken || !redisURL) throw unavailable();
   let redis;
-  try { redis = new URL(env.UPSTASH_REDIS_REST_URL); } catch { throw unavailable(); }
+  try { redis = new URL(redisURL); } catch { throw unavailable(); }
   if (redis.protocol !== 'https:' || redis.username || redis.password || redis.search || redis.hash || redis.pathname !== '/') throw unavailable();
   return {
     model, apiKey: env.ANTHROPIC_API_KEY,
-    redisURL: redis.origin, redisToken: env.UPSTASH_REDIS_REST_TOKEN,
+    redisURL: redis.origin, redisToken,
     month: intEnv(env, 'YL_AI_MONTHLY_REQUESTS', 400, 1000),
     day: intEnv(env, 'YL_AI_DAILY_REQUESTS', 60, 200),
     hour: intEnv(env, 'YL_AI_PER_IP_HOUR', 10, 30),

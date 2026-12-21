@@ -9,7 +9,7 @@ The Vite coach requests the same-origin endpoint. On the hosted portfolio, the e
 Disabled by default; the service fails closed. No credentials in client code or repository.
 - `YL_AI_ENABLED=true` only for an explicitly approved preview environment.
 - `ANTHROPIC_API_KEY`: new server-only Developer API key, stored as a sensitive Vercel Preview env var. Never use VITE_ or a browser build substitution. Do not reuse revoked keys.
-- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: provision or reuse an approved durable Redis REST database. No store, no paid AI call; store failures also fail closed. Use one store/key namespace for shared quotas. The pilot does not provision any paid service.
+- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: provision or reuse an approved durable Redis REST database. The Vercel Marketplace aliases `KV_REST_API_URL` and `KV_REST_API_TOKEN` are also supported when no explicit Upstash variables are set. No store, no paid AI call; store failures also fail closed. Use one store/key namespace for shared quotas. The pilot does not provision any paid service.
 - `YL_AI_MODEL`: defaults to `claude-haiku-5-5`; the explicit server-side model allowlist currently admits only Haiku. Changing providers or approving a new model requires a change to this shared service, not each artifact.
 - `YL_AI_MONTHLY_REQUESTS` (400 default, maximum 1000), `YL_AI_DAILY_REQUESTS` (60 default), `YL_AI_PER_IP_HOUR` (10 default): atomic UTC-window reservation before each attempted provider request, shared across all instances. A reservation counts even when an upstream call fails. No automatic upstream retry.
 - `YL_AI_PRODUCTION_ENABLED=true` is a second deliberate production-only opt-in, requiring review and approval.

@@ -90,3 +90,13 @@ test('provider 429 sanitized, no automatic retry',async()=>{
 test('provider timeout sanitized, no automatic retry',async()=>{
   const h=harness({providerThrows:new DOMException('timed out','TimeoutError')}); assert.equal((await h.handle(request())).status,504); assert.equal(h.calls.length,2);
 });
+
+test('marketplace KV aliases work without explicitly named Upstash credentials', async () => {
+  const h = harness({overrides:{UPSTASH_REDIS_REST_URL:undefined,UPSTASH_REDIS_REST_TOKEN:undefined,KV_REST_API_URL:env.UPSTASH_REDIS_REST_URL,KV_REST_API_TOKEN:'test-marketplace-token'}});
+  assert.equal((await h.handle(request())).status,200);
+  assert.equal(h.calls[0].headers.authorization,'Bearer test-marketplace-token');
+});
+test('partial explicit pair does not mix with Marketplace credentials', async () => {
+  const h=harness({overrides:{UPSTASH_REDIS_REST_TOKEN:undefined,KV_REST_API_URL:env.UPSTASH_REDIS_REST_URL,KV_REST_API_TOKEN:'other-key'}});
+  assert.equal((await h.handle(request())).status,503); assert.equal(h.calls.length,0);
+});
