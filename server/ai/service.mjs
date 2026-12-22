@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
+import { actions } from './actions.mjs';
 
 const MAX_BODY_BYTES = 12_000;
 const MAX_OUTPUT_TOKENS = 640;
@@ -47,6 +48,10 @@ const field = (v, max = 2000, required = false) => typeof v === 'string' && v.le
 const list = (v, max, maxLength) => Array.isArray(v) && v.length <= max && v.every(s => field(s, maxLength));
 
 function validate(body) {
+  if (record(body) && typeof body.action === 'string' && Object.hasOwn(actions, body.action)) {
+    if (!keys(body, ['action','data']) || !actions[body.action].validate(body.data)) throw invalid();
+    return { action: body.action, input: body.data };
+  }
   if (!keys(body, ['action','context','data']) || body.action !== ACTION) throw invalid();
   const { context: c, data: d } = body;
   if (!keys(c, ['decision','type','stakes']) || !field(c.decision, 2000, true) || !field(c.type, 100, true) || !field(c.stakes, 20, true)) throw invalid();
@@ -55,7 +60,7 @@ function validate(body) {
       !field(d.evidence) || !keys(d.forecast, ['best','base','worst']) ||
       !Object.values(d.forecast).every(v => field(v, 1500)) ||
       !list(d.biases, 12, 100) || !field(d.commit)) throw invalid();
-  return { context: c, data: d };
+  return { action: ACTION, input: { context: c, data: d } };
 }
 
 async function readBody(request) {
@@ -164,7 +169,8 @@ function validQuestions(value) {
   return new Set(value.questions.map(q => q.trim().toLowerCase())).size === value.questions.length;
 }
 
-async function review(record, cfg, fetcher, telemetry) {
+async function review(action, input, cfg, fetcher, telemetry) {
+  const spec = action === ACTION ? { maxTokens: MAX_OUTPUT_TOKENS, system: SYSTEM, schema: OUTPUT_SCHEMA, output: validQuestions } : actions[action];
   let res;
   try {
     res = await fetcher('https://api.anthropic.com/v1/messages', {
@@ -172,11 +178,11 @@ async function review(record, cfg, fetcher, telemetry) {
       headers: { 'x-api-key': cfg.apiKey, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: cfg.model,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: spec.maxTokens,
         thinking: { type: 'disabled' },
-        system: SYSTEM,
-        messages: [{ role: 'user', content: JSON.stringify(record) }],
-        output_config: { effort: 'medium', format: { type: 'json_schema', schema: OUTPUT_SCHEMA } }
+        system: spec.system,
+        messages: [{ role: 'user', content: JSON.stringify(input) }],
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: spec.schema } }
       }),
       signal: AbortSignal.timeout(18_000),
     });
@@ -199,8 +205,8 @@ async function review(record, cfg, fetcher, telemetry) {
     const blocks = message.content.filter(b => b.type === 'text');
     if (blocks.length !== 1) throw new Error('invalid');
     const parsed = JSON.parse(blocks[0].text);
-    if (!validQuestions(parsed)) throw new Error('invalid');
-    return parsed.questions.map(q => q.trim());
+    if (!spec.output(parsed, input)) throw new Error('invalid');
+    return action === ACTION ? { questions: parsed.questions.map(q => q.trim()) } : parsed;
   } catch { throw new ServiceError(502, 'bad_response', 'AI review returned an incomplete result. Please try again.'); }
 }
 
@@ -218,11 +224,12 @@ export function createAIHandler({ env = process.env, fetcher = globalThis.fetch,
       const cfg = config(env);
       telemetry.model = cfg.model;
       checkOrigin(request, env);
-      const input = await readBody(request);
+      const { action, input } = await readBody(request);
+      telemetry.action = action;
       await reserve(request, cfg, fetcher, clock());
-      const questions = await review(input, cfg, fetcher, telemetry);
+      const result = await review(action, input, cfg, fetcher, telemetry);
       telemetry.status = 200;
-      return json({ questions }, 200);
+      return json(result, 200);
     } catch (error) {
       const safe = error instanceof ServiceError ? error : unavailable();
       telemetry.status = safe.status; telemetry.error = safe.code;
