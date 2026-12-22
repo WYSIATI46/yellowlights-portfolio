@@ -168,7 +168,7 @@ export default function App() {
       if (result.score===null) { setAiError('Not enough evidence for a meaningful suggestion. Add context or choose your own score.'); setSuggestedScore(null); }
       else if (Number.isInteger(result.score)&&result.score>=1&&result.score<=10) setSuggestedScore(result.score);
       else throw new Error('Invalid score');
-    } catch { setAiError('AI scoring is unavailable. Choose your own score in the matrix.'); setSuggestedScore(null); }
+    } catch { setAiError('AI scoring is unavailable. Choose your own score in the matrix.'); setSuggestedScore(null);
     } finally {
       setIsAiLoading(false);
     }
