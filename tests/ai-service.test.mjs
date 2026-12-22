@@ -68,6 +68,12 @@ for (const [name,opts,status] of [
 for (const result of [1,2,3]) test('quota denial '+result+' blocks provider',async()=>{
   const h=harness({redisResult:result}); const res=await h.handle(request()); assert.equal(res.status,429);
   assert.ok(Number(res.headers.get('retry-after'))>0); assert.equal(h.calls.length,1);
+  assert.equal(h.logs[0].quotaScope, ['monthly','daily','per_ip_hourly'][result-1]);
+  assert.equal(h.logs[0].quotaLimit, [400,60,10][result-1]);
+  assert.equal(h.logs[0].quotaResetUtc, ['2027-01-01T00:00:00.000Z','2026-12-22T00:00:00.000Z','2026-12-21T23:00:00.000Z'][result-1]);
+  assert.equal(h.logs[0].retryAfterSeconds, Number(res.headers.get('retry-after')));
+  assert.ok(!JSON.stringify(h.logs).includes('203.0.113.12'));
+  assert.ok(!JSON.stringify(h.logs).includes('test-redis-token'));
 });
 test('quota store failure does not fall back to unlimited traffic',async()=>{
   const h=harness({redisStatus:503}); assert.equal((await h.handle(request())).status,503); assert.equal(h.calls.length,1);

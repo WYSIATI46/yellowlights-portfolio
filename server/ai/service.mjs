@@ -132,7 +132,7 @@ function checkOrigin(request, env) {
   // also constrain direct clients that can forge an Origin header.
 }
 
-async function reserve(request, cfg, fetcher, now) {
+async function reserve(request, cfg, fetcher, now, telemetry) {
   const ip = (request.headers.get('x-vercel-forwarded-for') || '').trim();
   if (!isIP(ip)) throw unavailable();
   // Do not persist raw IPs. The shared Redis secret is never sent to browsers.
@@ -159,7 +159,14 @@ async function reserve(request, cfg, fetcher, now) {
     result = await res.json();
   } catch { throw unavailable(); }
   if (result?.error || ![0,1,2,3].includes(result?.result)) throw unavailable();
-  if (result.result !== 0) throw limited(remaining[result.result-1]);
+  if (result.result !== 0) {
+    const i = result.result - 1;
+    telemetry.quotaScope = ['monthly', 'daily', 'per_ip_hourly'][i];
+    telemetry.quotaLimit = [cfg.month, cfg.day, cfg.hour][i];
+    telemetry.quotaResetUtc = new Date([monthEnd, dayEnd, hourEnd][i]).toISOString();
+    telemetry.retryAfterSeconds = remaining[i];
+    throw limited(remaining[i]);
+  }
 }
 
 function validQuestions(value) {
@@ -226,7 +233,7 @@ export function createAIHandler({ env = process.env, fetcher = globalThis.fetch,
       checkOrigin(request, env);
       const { action, input } = await readBody(request);
       telemetry.action = action;
-      await reserve(request, cfg, fetcher, clock());
+      await reserve(request, cfg, fetcher, clock(), telemetry);
       const result = await review(action, input, cfg, fetcher, telemetry);
       telemetry.status = 200;
       return json(result, 200);
