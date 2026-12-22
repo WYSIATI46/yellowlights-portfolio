@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build && npm ci --prefix qa-coach && npm run build --prefix qa-coach && node scripts/copy-qa-coach.mjs",
+  "buildCommand": "npm run build && npm ci --prefix qa-coach && npm run build --prefix qa-coach && node scripts/copy-qa-coach.mjs && node scripts/build-qa-artifacts.mjs",
   "outputDirectory": "dist",
   "functions": {
     "api/**/*.ts": {
@@ -20,6 +20,31 @@
     {
       "src": "/reasoning-coach/?",
       "dest": "/reasoning-coach/index.html",
+      "check": true
+    },
+    {
+      "src": "/premortem-studio/?",
+      "dest": "/premortem-studio/index.html",
+      "check": true
+    },
+    {
+      "src": "/decision-speed/?",
+      "dest": "/decision-speed/index.html",
+      "check": true
+    },
+    {
+      "src": "/experiencing-remembering/?",
+      "dest": "/experiencing-remembering/index.html",
+      "check": true
+    },
+    {
+      "src": "/tradeoff-visualizer/?",
+      "dest": "/tradeoff-visualizer/index.html",
+      "check": true
+    },
+    {
+      "src": "/second-opinion/?",
+      "dest": "/second-opinion/index.html",
       "check": true
     },
     {
@@ -70,36 +95,6 @@
     {
       "src": "/judgment-calibrator",
       "dest": "https://yl-app-judgment-calibrator.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/second-opinion/(.*)",
-      "dest": "https://yl-app-second-opinion.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/second-opinion",
-      "dest": "https://yl-app-second-opinion.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/tradeoff-visualizer/(.*)",
-      "dest": "https://yl-app-tradeoff-visualizer.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/tradeoff-visualizer",
-      "dest": "https://yl-app-tradeoff-visualizer.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/decision-speed/(.*)",
-      "dest": "https://yl-app-decision-speed.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/decision-speed",
-      "dest": "https://yl-app-decision-speed.vercel.app/",
       "check": true
     },
     {
@@ -160,26 +155,6 @@
     {
       "src": "/signal-noise",
       "dest": "https://yl-app-signal-noise.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/experiencing-remembering/(.*)",
-      "dest": "https://yl-app-experiencing-remembering.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/experiencing-remembering",
-      "dest": "https://yl-app-experiencing-remembering.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/premortem-studio/(.*)",
-      "dest": "https://yl-app-premortem-studio.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/premortem-studio",
-      "dest": "https://yl-app-premortem-studio.vercel.app/",
       "check": true
     },
     {

@@ -1,0 +1,10 @@
+// QA only: build pinned source copies with the existing locked QA dependency set.
+// This branch must never be merged into production.
+import {execFileSync} from 'node:child_process';
+import {cp,mkdir} from 'node:fs/promises';
+const names=["premortem-studio","decision-speed","experiencing-remembering","tradeoff-visualizer","second-opinion"];
+for(const n of names){
+  execFileSync('npm',['run','build','--prefix','qa-coach','--','apps/'+n,'--config','apps/'+n+'/vite.config.ts'],{stdio:'inherit'});
+  await mkdir('dist/'+n,{recursive:true});
+  await cp('qa-coach/apps/'+n+'/dist','dist/'+n,{recursive:true});
+}

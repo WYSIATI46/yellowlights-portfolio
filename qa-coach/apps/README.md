@@ -1,0 +1,1 @@
+QA-only, pinned source copies; see docs/AI_MIGRATION_CHECKLIST.md for original commits. Builds share qa-coach's existing lockfile. Never merge this QA branch into main. No browser-facing provider credentials. /api/ai is same-origin.
