@@ -8,7 +8,7 @@ Do not merge or activate production until integrated tests and budget review pas
 - premortem-studio: `WYSIATI46/yl-app-premortem-studio` branch `pilot/secure-ai-migration` commit `1e9ff630cb7f756a9479e22cb83aa5df227a8c00`
 - second-opinion: `WYSIATI46/yl-app-second-opinion` branch `pilot/secure-ai-migration` commit `be386fb5e942cf42f5aa1e1e1755c91b3c111ffc`
 - decision-speed: `WYSIATI46/yl-app-decision-speed` branch `pilot/secure-ai-migration` commit `961e18f01a811f0cfec11249710a671a9fafa6cc`
-- tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `a63ab501bf1e6d9146c58276ca6d58774d59d7b7`
+- tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `16b6e28d3e044b1c0aac146f8b8b18f13ff50be0`
 - experiencing-remembering: `WYSIATI46/yl-app-experiencing-remembering` branch `pilot/secure-ai-migration` commit `c644b4b975f56cc4f57af7c929be92ced144eca8`
 
 The separate app previews are build checks only: the actual integrated QA preview is same-origin on the portfolio, with the preview-only credential and Redis quota. Keep the protected QA branch unmerged. No paid provider tests were used in this migration.
