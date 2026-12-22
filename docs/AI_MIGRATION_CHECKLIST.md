@@ -11,14 +11,17 @@ Do not merge or activate production until integrated tests and budget review pas
 - tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `16b6e28d3e044b1c0aac146f8b8b18f13ff50be0`
 - experiencing-remembering: `WYSIATI46/yl-app-experiencing-remembering` branch `pilot/secure-ai-migration` commit `c644b4b975f56cc4f57af7c929be92ced144eca8`
 
+- bias-scenario-lab: `WYSIATI46/yl-app-bias-scenario-lab` branch `pilot/secure-ai-migration` commit `bb679d4002c18e6fe674b72c3e503699b357927d`
+- heuristics-playground: `WYSIATI46/yl-app-heuristics-playground` branch `pilot/secure-ai-migration` commit `1191eb46c1483a975d0c330123d004e29cc7af90`
+- base-rate-finder: `WYSIATI46/yl-app-base-rate-finder` branch `pilot/secure-ai-migration` commit `68007276ee92a6361cb46ed1275cd5cafb44c216`
+
+Review the Base Rate Finder product changes: reference classes are proposed research directions, observed counts and source are user-supplied, unknown stays unknown, and the explicit weighted blend is illustrative, not a validated forecast. Review Heuristics custom examples: fictional descriptions, no invented empirical statistics; built-in statistics are unchanged and still need evidence review.
+
 The separate app previews are build checks only: the actual integrated QA preview is same-origin on the portfolio, with the preview-only credential and Redis quota. Keep the protected QA branch unmerged. No paid provider tests were used in this migration.
 
 ## Next wave
 
 - Judgment Calibrator: verify factual answer keys and scoring; prefer curated questions with reliable provenance, keep calibration scoring local. Don't present fabricated factual answers as ground truth.
-- Base Rate Finder: reference-class discovery is viable; replace historical-rate fabrication / 50% fallback with verified evidence or user-supplied data, explicitly indicate unknown. Requires UI changes.
-- Bias Scenario Lab: bound custom fictional scenario; validate steps and bias labels; preserve built-in scenarios.
-- Heuristics Playground: inspect custom experiments and use clearly synthetic outcomes, not invented empirical rates.
 - Intuition Duel: custom forecasts are judgment estimates, not facts; verify dates/resolution criteria, validate rationales and weights.
 - Bayesian Translator, Periodic Table of Cognitive Elements, Decision Protocol, Decision-to-Dashboard Fit Checker: inspect existing schemas/server routes, move prompt ownership to bounded actions. Avoid accepting arbitrary client prompts/history.
 - Human–AI Decision Rights Mapper (not on current primary route list): inspect before enabling.
