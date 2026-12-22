@@ -201,13 +201,13 @@ async function review(action, input, cfg, fetcher, telemetry) {
     if (Number.isSafeInteger(usage?.[from]) && usage[from] >= 0) telemetry[to] = usage[from];
   }
   try {
-    if (message.stop_reason !== 'end_turn') throw new Error('incomplete');
+    if (message.stop_reason !== 'end_turn') { telemetry.responseIssue = 'incomplete_stop'; throw new Error('incomplete'); }
     const blocks = message.content.filter(b => b.type === 'text');
-    if (blocks.length !== 1) throw new Error('invalid');
+    if (blocks.length !== 1) { telemetry.responseIssue = 'unexpected_text_blocks'; throw new Error('invalid'); }
     const parsed = JSON.parse(blocks[0].text);
-    if (!spec.output(parsed, input)) throw new Error('invalid');
+    if (!spec.output(parsed, input)) { telemetry.responseIssue = 'contract_validation'; if(action === 'judgment.practice' && Array.isArray(parsed?.questions)) telemetry.questionCount = parsed.questions.length; throw new Error('invalid'); }
     return action === ACTION ? { questions: parsed.questions.map(q => q.trim()) } : parsed;
-  } catch { throw new ServiceError(502, 'bad_response', 'AI review returned an incomplete result. Please try again.'); }
+  } catch { telemetry.responseIssue ??= 'invalid_json_or_message'; throw new ServiceError(502, 'bad_response', 'AI review returned an incomplete result. Please try again.'); }
 }
 
 const json = (data, status, headers = {}) => Response.json(data, { status, headers: {
