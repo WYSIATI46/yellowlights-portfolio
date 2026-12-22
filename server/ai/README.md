@@ -1,7 +1,7 @@
 # Yellowlights AI service — multi-artifact pilot
 
 ## Contract
-The portfolio owns `POST /api/ai`. Artifact browsers submit a fixed action and a structured task record; the server controls every provider prompt, model, schema, and limit. The pilot exposes the original `reasoning-coach.review` plus ten fixed operations for Pre-Mortem, Second Opinion, Decision Speed, Tradeoff Visualizer, Experiencing vs. Remembering, Bias Scenario Lab, Heuristics Playground and Base Rate Finder. See `actions.mjs` and the migration checklist.
+The portfolio owns `POST /api/ai`. Artifact browsers submit a fixed action and a structured task record; the server controls every provider prompt, model, schema, and limit. The expanded pilot exposes 26 fixed actions, including reasoning review, Pre-Mortem, Second Opinion, Decision Speed, Tradeoff Visualizer, Experiencing vs. Remembering, Bias Scenario Lab, Heuristics Playground, Base Rate Finder, Bayesian Translator, Periodic Table, Intuition Duel, Judgment Calibrator, Decision Protocol, Fit Checker and Rights Mapper. See `actions.mjs` and the migration checklist.
 
 Each migrated Vite client requests the same-origin endpoint. On the hosted portfolio, the existing `/reasoning-coach/*` rewrite serves the artifact, while `/api/ai` resolves to the portfolio function. A direct standalone artifact deployment will not have that endpoint. The protected QA branch contains pinned source copies for integrated QA only; the copy/build system must not be merged to production. Resolve preview access through Vercel without committing protection bypass tokens. Do not change production rewrites until reviewed. Browser test the exact combined preview origin, including the request URL and the same-origin check.
 
