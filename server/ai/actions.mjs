@@ -79,8 +79,8 @@ export const actions=Object.freeze({
   },
   'judgment.practice': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
-    system:prompt('Propose exactly ten distinct stable factual true/false practice statements in this topic, with five true and five false, no recent events or individual predictions. 3 Easy, 3 Medium, 4 Hard in that order. Give a concise proposed explanation for each answer. Answers are unverified suggestions; avoid fabricated citations or numerical uncertainty claims. They must be independently confirmed before scoring.'),
-    schema:obj({questions:arr(quizQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===10&&r.questions.every((q,i)=>keys(q,['text','isTrue','aiReasoning','difficulty'])&&text(q.text,350)&&typeof q.isTrue==='boolean'&&text(q.aiReasoning,500)&&q.difficulty===(i<3?'Easy':i<6?'Medium':'Hard'))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===10&&r.questions.filter(q=>q.isTrue).length===5,
+    system:prompt('Propose exactly ten distinct stable factual true/false practice statements in this topic, mixing true and false examples, no recent events or individual predictions. Assign Easy, Medium or Hard. Keep statements under 35 words and explanations under 45 words. Answers are unverified suggestions; avoid fabricated citations or numerical uncertainty claims. They must be independently confirmed before scoring.'),
+    schema:obj({questions:arr(quizQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===10&&r.questions.every((q,i)=>keys(q,['text','isTrue','aiReasoning','difficulty'])&&text(q.text,350)&&typeof q.isTrue==='boolean'&&text(q.aiReasoning,500)&&['Easy','Medium','Hard'].includes(q.difficulty))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===10,
   },
   'judgment.lesson': {
     maxTokens:260, validate:d=>keys(d,['records'])&&Array.isArray(d.records)&&d.records.length>=1&&d.records.length<=30&&d.records.every(r=>keys(r,['domain','confidence','actual'])&&text(r.domain,160)&&probability(r.confidence)&&typeof r.actual==='boolean'),
