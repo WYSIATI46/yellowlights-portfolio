@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Abril Fatface", serif;
+  --font-accent: "Space Grotesk", sans-serif;
+  --font-sans: "Inter", sans-serif;
+  --color-bg-warm: #f5f2ed;
+  --color-text-ink: #1a1a1a;
+  --color-accent-gray: #e5e5e1;
+}
+
+:root {
+  --bg-warm: #f5f2ed;
+  --text-ink: #1a1a1a;
+  --accent-gray: #e5e5e1;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-warm);
+  color: var(--text-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-warm); 
+}
+::-webkit-scrollbar-thumb {
+  background: #d1d1cf; 
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b1b1af; 
+}
+
+.text-balance {
+  text-wrap: balance;
+}

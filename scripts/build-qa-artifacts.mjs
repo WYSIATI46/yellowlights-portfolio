@@ -2,7 +2,7 @@
 // This branch must never be merged into production.
 import {execFileSync} from 'node:child_process';
 import {cp,mkdir} from 'node:fs/promises';
-const names=["premortem-studio","decision-speed","experiencing-remembering","tradeoff-visualizer","second-opinion"];
+const names=["premortem-studio","decision-speed","experiencing-remembering","tradeoff-visualizer","second-opinion","bias-scenario-lab","heuristics-playground","base-rate-finder"];
 for(const n of names){
   execFileSync('npm',['run','build','--prefix','qa-coach','--','apps/'+n,'--config','apps/'+n+'/vite.config.ts'],{stdio:'inherit'});
   await mkdir('dist/'+n,{recursive:true});

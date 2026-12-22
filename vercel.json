@@ -48,6 +48,21 @@
       "check": true
     },
     {
+      "src": "/bias-scenario-lab/?",
+      "dest": "/bias-scenario-lab/index.html",
+      "check": true
+    },
+    {
+      "src": "/heuristics-playground/?",
+      "dest": "/heuristics-playground/index.html",
+      "check": true
+    },
+    {
+      "src": "/base-rate-finder/?",
+      "dest": "/base-rate-finder/index.html",
+      "check": true
+    },
+    {
       "src": "/periodic-table/(.*)",
       "dest": "https://periodic-table-of-cognitive-element.vercel.app/$1",
       "check": true
@@ -55,16 +70,6 @@
     {
       "src": "/periodic-table",
       "dest": "https://periodic-table-of-cognitive-element.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/heuristics-playground/(.*)",
-      "dest": "https://yl-app-heuristics-playground.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/heuristics-playground",
-      "dest": "https://yl-app-heuristics-playground.vercel.app/",
       "check": true
     },
     {
@@ -78,16 +83,6 @@
       "check": true
     },
     {
-      "src": "/bias-scenario-lab/(.*)",
-      "dest": "https://yl-app-bias-scenario-lab.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/bias-scenario-lab",
-      "dest": "https://yl-app-bias-scenario-lab.vercel.app/",
-      "check": true
-    },
-    {
       "src": "/judgment-calibrator/(.*)",
       "dest": "https://yl-app-judgment-calibrator.vercel.app/$1",
       "check": true
@@ -95,16 +90,6 @@
     {
       "src": "/judgment-calibrator",
       "dest": "https://yl-app-judgment-calibrator.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/base-rate-finder/(.*)",
-      "dest": "https://yl-app-base-rate-finder.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/base-rate-finder",
-      "dest": "https://yl-app-base-rate-finder.vercel.app/",
       "check": true
     },
     {
