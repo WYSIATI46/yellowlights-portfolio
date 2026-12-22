@@ -18,6 +18,36 @@
       "continue": true
     },
     {
+      "src": "/periodic-table/?",
+      "dest": "/periodic-table/index.html",
+      "check": true
+    },
+    {
+      "src": "/intuition-duel/?",
+      "dest": "/intuition-duel/index.html",
+      "check": true
+    },
+    {
+      "src": "/bayesian-translator/?",
+      "dest": "/bayesian-translator/index.html",
+      "check": true
+    },
+    {
+      "src": "/judgment-calibrator/?",
+      "dest": "/judgment-calibrator/index.html",
+      "check": true
+    },
+    {
+      "src": "/decision-to-dashboard-fit-checker/?",
+      "dest": "/decision-to-dashboard-fit-checker/index.html",
+      "check": true
+    },
+    {
+      "src": "/human-ai-decision-rights-mapper/?",
+      "dest": "/human-ai-decision-rights-mapper/index.html",
+      "check": true
+    },
+    {
       "src": "/reasoning-coach/?",
       "dest": "/reasoning-coach/index.html",
       "check": true
@@ -60,36 +90,6 @@
     {
       "src": "/base-rate-finder/?",
       "dest": "/base-rate-finder/index.html",
-      "check": true
-    },
-    {
-      "src": "/periodic-table/(.*)",
-      "dest": "https://periodic-table-of-cognitive-element.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/periodic-table",
-      "dest": "https://periodic-table-of-cognitive-element.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/intuition-duel/(.*)",
-      "dest": "https://yl-app-intuition-duel.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/intuition-duel",
-      "dest": "https://yl-app-intuition-duel.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/judgment-calibrator/(.*)",
-      "dest": "https://yl-app-judgment-calibrator.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/judgment-calibrator",
-      "dest": "https://yl-app-judgment-calibrator.vercel.app/",
       "check": true
     },
     {
@@ -140,16 +140,6 @@
     {
       "src": "/signal-noise",
       "dest": "https://yl-app-signal-noise.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/bayesian-translator/(.*)",
-      "dest": "https://yl-app-bayesian-translator.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/bayesian-translator",
-      "dest": "https://yl-app-bayesian-translator.vercel.app/",
       "check": true
     },
     {

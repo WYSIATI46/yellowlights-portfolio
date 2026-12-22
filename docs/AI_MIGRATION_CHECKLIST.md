@@ -33,3 +33,18 @@ The separate app previews are build checks only: the actual integrated QA previe
 2. Run representative live tests under the existing restricted QA allowance only after approval; inspect model ID, input/output tokens, errors, and quota records (no private text). Confirm fallback paths and quality. Do not increase billing or quotas.
 3. Address next wave with explicit tests and truthful evidence, not a global search-and-replace. Model output evaluation is required before production.
 4. Verify key expiry Jan 20 2027, workspace limit, Redis free-tier quota, per-action and global limits; plan replacement before expiry. Do not enable production until user approves.
+
+## 2026-12-22 second wave
+
+Prepared 6 more app pilot branches; source pins:
+- periodic-table: WYSIATI46/Periodic-Table-of-Cognitive-Elements@b963fcdc421130208cc814aad194facd3376e5e8
+- intuition-duel: WYSIATI46/yl-app-intuition-duel@fba62e247ffb51433791e158b6eb4dc194316943
+- bayesian-translator: WYSIATI46/yl-app-bayesian-translator@b41fa5fd959f7c22f0ac2af39c0a7bf229101103
+- judgment-calibrator: WYSIATI46/yl-app-judgment-calibrator@c6e456143f386de51288e7da04bb6d5cbc47a615
+- decision-to-dashboard-fit-checker: WYSIATI46/yl-app-decisiontodashboard-fit-checker@1ae8aa72c4713f976094782e26b6fc37d493d1e5
+- human-ai-decision-rights-mapper: WYSIATI46/yl-app-human-ai-decision-rights-mapper@16fd8dbc7a5f9d8d72d4efacec49305d4b98ec6d
+- Decision Protocol is part of the portfolio: four fixed actions; user-triggered AI only. Retired legacy Gemini endpoint.
+- Automated regression: 139 tests pass locally (mocked provider and Redis). Live preview tests are separate.
+- Judgment Calibrator: offline arithmetic questions, AI-generated trivia not counted until independently resolved; personal future forecasts deferred. Intuition Duel measures estimate disagreement, not calibrated accuracy. Bayesian Translator asks for explicit rate confirmation; missing values/undefined conditionals stay unknown. Periodic Table labels archetypes and roleplay as illustrative.
+- Fit Checker and Rights Mapper: ancillary routes in QA only; verify before linking publicly. Fit score is not validated. Small copy/encoding corrections in pinned QA sources must be carried back to source app pilot branches before production rollout.
+- Use protected QA preview, no production promotion. Review non-AI apps separately.

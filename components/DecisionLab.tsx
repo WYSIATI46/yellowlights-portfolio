@@ -1,5 +1,5 @@
 import React, { useState, useReducer, useRef, useEffect, useMemo, useCallback } from 'react';
-import { geminiService } from '../services/geminiService';
+import { aiService } from '../services/aiService';
 import { DecisionState, Alternative, Criterion, Risk, SimulationResult } from '../types';
 import {
   Zap,
@@ -416,7 +416,7 @@ function AlternativesStage({
     setAiError('');
     try {
       const tempDecision = { ...decision, alternatives };
-      const result = await geminiService.brainstormAlternatives(tempDecision);
+      const result = await aiService.brainstormAlternatives(tempDecision);
       if (result?.suggestions?.length) {
         setAiSuggestions(result.suggestions);
         setAiRationale(result.rationale || '');
@@ -482,6 +482,7 @@ function AlternativesStage({
         )}
       </div>
 
+      <p className="text-sm text-zinc-500">Optional AI support sends the decision, objectives and alternatives to our AI provider. Avoid confidential or identifying details.</p>
       {/* AI Suggestions Panel */}
       <div className="p-8 bg-yellow-500/5 rounded-3xl border border-yellow-500/10">
         <div className="flex items-center gap-3 mb-4">
@@ -836,6 +837,7 @@ function ScoringStage({
   const [showResults, setShowResults] = useState(false);
   const [aiInsight, setAiInsight] = useState<string | null>(null);
   const [aiInsightLoading, setAiInsightLoading] = useState(false);
+  const [aiInsightError, setAiInsightError] = useState('');
 
   const rankings = useMemo(
     () => calculateRankings(alternatives, criteria, localScores),
@@ -849,21 +851,17 @@ function ScoringStage({
   const fetchAiInsight = useCallback(async () => {
     if (rankings.length < 2) return;
     setAiInsightLoading(true);
+    setAiInsightError('');
     try {
-      const result = await geminiService.generateScoringInsight(decision, localScores, rankings);
+      const result = await aiService.generateScoringInsight(decision, localScores, rankings);
       setAiInsight(result);
-    } catch {
-      // AI insight is optional, fail silently
+    } catch (err) {
+      setAiInsightError(err instanceof Error ? err.message : 'AI insight unavailable.');
     } finally {
       setAiInsightLoading(false);
     }
   }, [rankings, decision, localScores]);
 
-  useEffect(() => {
-    if (showResults && !aiInsight && !aiInsightLoading) {
-      fetchAiInsight();
-    }
-  }, [showResults]);
 
   const handleContinue = () => {
     const topAlt = rankings[0];
@@ -931,10 +929,17 @@ function ScoringStage({
         </div>
 
         {/* AI Insight */}
+        {!aiInsight && !aiInsightLoading && rankings.length >= 2 && (
+          <div className="p-4 border border-black/10 rounded-xl">
+            <p className="text-sm text-zinc-500 mb-2">Optional: send the decision and top-ranked option to our AI provider. Avoid confidential or identifying details.</p>
+            {aiInsightError && <p role="alert" className="text-sm text-red-600">{aiInsightError}</p>}
+            <button className="underline text-sm font-bold" onClick={fetchAiInsight}>Review top-ranked option with AI</button>
+          </div>
+        )}
         {aiInsightLoading && (
           <div className="flex items-center gap-3 p-4 rounded-xl bg-yellow-500/5 border border-yellow-500/10">
             <Loader2 className="animate-spin text-yellow-600" size={18} />
-            <span className="text-sm text-zinc-500">Analyzing score patterns...</span>
+            <span className="text-sm text-zinc-500">Reviewing the top-ranked option...</span>
           </div>
         )}
         {aiInsight && (
@@ -965,7 +970,7 @@ function ScoringStage({
         <div className="pt-8 border-t border-black/5 flex justify-between">
           <button
             onClick={() => {
-              setShowResults(false);
+              setShowResults(false); setAiInsight(null); setAiInsightError('');
               setAiInsight(null);
             }}
             className="px-10 py-5 border border-black/10 rounded-2xl font-black uppercase text-[10px] tracking-widest text-zinc-400 hover:bg-black hover:text-white transition-all"
@@ -1324,23 +1329,21 @@ function PreMortemStage({
   const [aiRisksDismissed, setAiRisksDismissed] = useState(false);
   const [selectedAiRisks, setSelectedAiRisks] = useState<Record<number, boolean>>({});
 
-  useEffect(() => {
-    if (!aiRisks && !aiRiskLoading && !aiRisksDismissed && decision.topChoice) {
-      fetchAiRisks();
-    }
-  }, []);
+  const [aiRiskError, setAiRiskError] = useState('');
 
   const fetchAiRisks = async () => {
+    if (!decision.topChoice) return;
     setAiRiskLoading(true);
+    setAiRiskError('');
     try {
-      const risks = await geminiService.brainstormRisks(decision, decision.topChoice!);
+      const risks = await aiService.brainstormRisks(decision, decision.topChoice!);
       if (risks?.length) {
         setAiRisks(risks);
       } else {
         setAiRisksDismissed(true);
       }
-    } catch {
-      setAiRisksDismissed(true);
+    } catch (err) {
+      setAiRiskError(err instanceof Error ? err.message : 'AI risk scan unavailable.');
     } finally {
       setAiRiskLoading(false);
     }
@@ -1352,8 +1355,8 @@ function PreMortemStage({
       .map((r: any) => ({
         description: r.description,
         theme: classifyRisk(r.description),
-        likelihood: r.suggestedLikelihood || 'medium',
-        impact: r.suggestedImpact || 'medium',
+        likelihood: r.likelihood.toLowerCase() || 'medium',
+        impact: r.impact.toLowerCase() || 'medium',
         mitigation: '',
       }));
     setCompletedRisks([...completedRisks, ...toAdd]);
@@ -1462,6 +1465,14 @@ function PreMortemStage({
             <AlertTriangle className="text-yellow-600" size={16} />
             <span className="mono text-[10px] uppercase font-black text-yellow-600">AI Risk Scan</span>
           </div>
+          {!aiRisks && !aiRiskLoading && (
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-500">Optionally send your decision and top choice to our AI provider for possible risks. Ratings are illustrative, not measured. Avoid confidential details.</p>
+              {aiRiskError && <p role="alert" className="text-sm text-red-600">{aiRiskError}</p>}
+              <button className="underline text-sm font-bold mr-5" onClick={fetchAiRisks}>Suggest risks with AI</button>
+              <button className="underline text-sm" onClick={() => setAiRisksDismissed(true)}>Write my own</button>
+            </div>
+          )}
           {aiRiskLoading && (
             <div className="flex items-center gap-3 py-4">
               <Loader2 className="animate-spin text-yellow-600" size={18} />
@@ -1492,18 +1503,18 @@ function PreMortemStage({
                       <span className="text-sm">{risk.description}</span>
                       <div className="flex gap-2 mt-1">
                         <span className="text-[10px] px-2 py-0.5 rounded bg-black/5 text-zinc-400 capitalize">
-                          {risk.category}
+                          {risk.title}
                         </span>
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded capitalize ${
-                            risk.suggestedLikelihood === 'high'
+                            risk.likelihood.toLowerCase() === 'high'
                               ? 'bg-red-100 text-red-700'
-                              : risk.suggestedLikelihood === 'medium'
+                              : risk.likelihood.toLowerCase() === 'medium'
                               ? 'bg-yellow-100 text-yellow-700'
                               : 'bg-green-100 text-green-700'
                           }`}
                         >
-                          {risk.suggestedLikelihood}
+                          {risk.likelihood.toLowerCase()}
                         </span>
                       </div>
                     </div>
@@ -1720,12 +1731,12 @@ function SynthesisStage({
     setMemoRefining(true);
     await new Promise(resolve => setTimeout(resolve, 0));
     try {
-      const result = await geminiService.refineMemo(rawText);
+      const result = await aiService.refineMemo(rawText);
       setRefinedMemo(result.trim());
       setShowRefined(true);
     } catch (err: any) {
       console.error('Refinement failed:', err);
-      setAiError(err?.message || 'AI refinement failed. Check your API key configuration.');
+      setAiError(err?.message || 'AI refinement unavailable. Your original memo is retained.');
       setTimeout(() => setAiError(null), 6000);
     } finally {
       setMemoRefining(false);
@@ -1928,6 +1939,7 @@ function SynthesisStage({
         )}
       </div>
 
+      <p className="text-sm text-zinc-500">Optional AI refinement sends the memo to our AI provider. Review it and remove confidential or identifying details before using this option.</p>
       {/* AI Refinement + Actions */}
       {memoRefining && (
         <div className="flex items-center gap-3 p-4 rounded-xl bg-yellow-500/5 border border-yellow-500/10">
@@ -2178,3 +2190,4 @@ const DecisionLab: React.FC = () => {
 };
 
 export default DecisionLab;
+

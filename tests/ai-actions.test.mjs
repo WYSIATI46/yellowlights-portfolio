@@ -9,6 +9,13 @@ const perspectives=lenses.map(lens=>({lens,objection:'Consider the alternative.'
 const questions=['What evidence supports your assessment?','What is the comparison?'];
 const contexts=Object.fromEntries(['reversibility','stakes','time','info','expertise','emotion'].map(k=>[k,'']));
 const answers=Object.fromEntries(Object.keys(contexts).map(k=>[k,3]));
+const synth={name:'The loop',formula:'La + Sc',description:'Illustrative competing motives.',useCase:'A fictional team continues a pilot.',stability:42,type:'Compound'};
+const weights=[{reason:'First factor',weight:40},{reason:'Second factor',weight:35},{reason:'Third factor',weight:25}];
+const forecasts=[1,2,3].map(i=>({text:'Fictional project '+i+': will it reach its target in six months?',aiEstimate:45,aiReasoningType:'Scenario reasoning',aiRationale:'An illustrative estimate only.',aiRightRationale:weights,aiWrongRationale:weights,humanFactors:['Local context','Motivation','Experience'],aiFactors:['Consistency','Compare options','Consider alternatives']}));
+const quiz=Array.from({length:10},(_,i)=>({text:'Practice statement '+i,isTrue:i%2===0,aiReasoning:'Provisional answer',difficulty:i<3?'Easy':i<6?'Medium':'Hard'}));
+const fitQuestions=['What specific decision does this dashboard support?','Who makes that decision, and on what cadence?','What action changes if the key metric moves up? Moves down?','What threshold or signal would trigger an intervention?','Is there a counter-metric that could reverse this interpretation?','What is the cost of acting on a false signal in either direction?'];
+const fit={gaps:[{type:'Threshold void',description:'No signal specified.'}],score:40,brief:['Define the owner','Choose a threshold','Document the next step']};
+const risks=['Adoption','Cost','Timing'].map(title=>({title,description:'A potential risk',likelihood:'Medium',impact:'High'}));
 const cases=[
  ['premortem.redteam',{name:'Pilot',goal:'Reduce cost',timeline:'6 weeks',category:'Project',failureStory:'No adoption',failureDrivers:['No testing']},{challenges:['What if adoption is low?','What if the baseline is wrong?','What would stop the pilot?']},{challenges:['duplicate','duplicate','duplicate']}],
  ['second-opinion.perspectives',{stance:'Use a pilot',lenses},{perspectives},{perspectives:[perspectives[0],perspectives[0]]}],
@@ -22,6 +29,22 @@ const cases=[
  ['bias-lab.scenario',{situation:'Hiring a project lead'},{title:'Hiring',domain:'Work',description:'Fictional exercise',revealText:'These choices illustrate possible biases.',steps:[1,2,3].map(n=>({title:'Stage '+n,context:'Decide how to proceed.',debiasingIntervention:'REFRAME: Consider alternatives.',options:[{text:'Ask for evidence',bias:'none'},{text:'Accept the first number',bias:'anchoring'},{text:'Follow the crowd',bias:'bandwagon'},{text:'Ask for a second view',bias:'none'}]}))},{title:'Invalid',steps:[]}],
  ['heuristics.example',{biasName:'Anchoring',biasDescription:'Relying too heavily on the first number.'},{setupTitle:'Price',setupText:'A seller suggests a price.',resultTitle:'Reflection',options:[{label:'Compare market prices',explanation:'Independent evidence can help.'},{label:'Accept the anchor',explanation:'The first price may influence you.'}],mechanismTitle:'Anchoring',mechanismText:'The first value may influence later judgments.',countermeasureTitle:'Independent estimate',countermeasureText:'Compare alternatives before seeing a price.'},{setupTitle:'Invalid',options:[{label:'Choice',researchPercentage:90}]}],
 
+ ['bayes.extract',{claim:'Prior 0%, sensitivity 90%, no false positive rate stated'},{baseRate:0,sensitivity:90,falsePositiveRate:null},{baseRate:-1,sensitivity:90,falsePositiveRate:null}],
+ ['bayes.explain',{prior:1,sensitivity:90,fpr:9,question:'Why is it surprising?'},{answer:'False positives can outnumber true positives.'},{answer:''}],
+ ['ptce.synthesize',{symbols:['La','Sc']},synth,{...synth,formula:'La + Cb'}],
+ ['ptce.analyze',{scenario:'A fictional team continues a pilot'},{title:'Possible mechanisms',assessment:'Consider sunk cost.',recommendation:'Review marginal future benefits.',elements:[{symbol:'Sc',confidence:40,reasoning:'Past spend may matter.'}]},{title:'Invalid',assessment:'A',recommendation:'B',elements:[{symbol:'ZZ',confidence:40,reasoning:'Unknown'}]}],
+ ['ptce.roleplay',{archetype:synth,history:[{role:'user',content:'What would change your mind?'}]},{reply:'Perhaps a better alternative.'},{reply:''}],
+ ['intuition.scenarios',{domain:'Product development'},{questions:forecasts},{questions:[{...forecasts[0],aiRightRationale:[{reason:'Invalid',weight:50}]}]}],
+ ['judgment.practice',{domain:'Science'},{questions:quiz},{questions:quiz.slice(0,9)}],
+ ['judgment.lesson',{records:[{domain:'Arithmetic',confidence:50,actual:true}]},{lesson:'One result does not establish calibration.'},{lesson:''}],
+ ['protocol.alternatives',{statement:'Choose a tool',objectives:'Cost',alternatives:['Buy']},{suggestions:['Lease','Build','Pilot'],rationale:'Different approaches'},{suggestions:['Buy','Build','Pilot'],rationale:'Duplicate'}],
+ ['protocol.scoring-insight',{statement:'Choose a tool',topChoice:'Pilot'},{insight:'Review the assumptions.'},{insight:''}],
+ ['protocol.risks',{statement:'Choose a tool',topChoice:'Pilot'},{risks},{risks:[{...risks[0],likelihood:'Certain'}]}],
+ ['protocol.memo',{rawText:'We are considering a pilot.'},{refined:'## Proposed pilot\nWe are considering a pilot.'},{refined:''}],
+ ['fit.extract',{prose:'A sales dashboard'},{...fit,answers:fitQuestions.map(question=>({question,answer:'Not specified',hasGap:true}))},{...fit,answers:[]}],
+ ['fit.analyze',{answers:Array(6).fill('Not specified')},fit,{...fit,score:105}],
+ ['rights.decompose',{process:'Review project proposals'},{nodes:['Review proposal','Assess scope','Check budget','Decide next step']},{nodes:['Only one']}],
+
 ];
 function harness(output,redis=0){const calls=[],logs=[];const handle=createAIHandler({env,logger:x=>logs.push(JSON.parse(x)),fetcher:async(url,opts)=>{calls.push({url,body:JSON.parse(opts.body)});return url===env.KV_REST_API_URL?Response.json({result:redis}):Response.json({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(output)}],usage:{input_tokens:50,output_tokens:20}})}});return {handle,calls,logs}}
 function req(action,data,extra={}){return new Request(origin+'/api/ai',{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin','x-vercel-forwarded-for':'203.0.113.12'},body:JSON.stringify({action,data,...extra})})}
@@ -34,3 +57,7 @@ for(const [action,data,good,bad] of cases){
 test('nullable tradeoff score remains null, not 5',async()=>{const h=harness({score:null});const res=await h.handle(req(cases[5][0],cases[5][1]));assert.equal(res.status,200);assert.deepEqual(await res.json(),{score:null});});
 test('emotion 5 requires constrained profile',async()=>{const h=harness(cases[6][2]);assert.equal((await h.handle(req(cases[6][0],{...cases[6][1],answers:{...answers,emotion:5}}))).status,502)});
 test('intensity outside bounds is rejected',async()=>{const h=harness(cases[3][2]);assert.equal((await h.handle(req(cases[3][0],{...cases[3][1],moments:[{title:'A',intensity:20},{title:'B',intensity:2}]}))).status,400);assert.equal(h.calls.length,0)});
+
+test('Bayes zero and unknown remain distinct',()=>{assert.equal(actions['bayes.extract'].output({baseRate:0,sensitivity:null,falsePositiveRate:0}),true);assert.equal(actions['bayes.extract'].output({baseRate:'0',sensitivity:null,falsePositiveRate:0}),false);});
+test('Intuition rejects weights not totaling 100',()=>{const q=structuredClone(forecasts);q[0].aiRightRationale[0].weight=41;assert.equal(actions['intuition.scenarios'].output({questions:q}),false);});
+test('PTCE rejects duplicate or unknown symbols',()=>{assert.equal(actions['ptce.synthesize'].validate({symbols:['La','La']}),false);assert.equal(actions['ptce.synthesize'].validate({symbols:['XX']}),false);});
