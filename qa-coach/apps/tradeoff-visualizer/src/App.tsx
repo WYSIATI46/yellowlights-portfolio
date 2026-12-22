@@ -12,6 +12,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { callAI } from './aiClient';
+import { allocatePercentages, changeWeight, validScore, completeRow, weightedResult, displayScore } from "./decisionMath.mjs";
 
 type Option = { id: string; name: string };
 type Criterion = { id: string; name: string; weight: number };
@@ -31,6 +32,7 @@ export default function App() {
   ]);
 
   const [scores, setScores] = useState<Scores>({});
+  const [showWeightedScores, setShowWeightedScores] = useState(false);
 
   // --- AI Modal State ---
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -72,48 +74,12 @@ export default function App() {
   };
 
   const initializeWeights = () => {
-    const equalWeight = 100 / criteria.length;
-    setCriteria(criteria.map((c) => ({ ...c, weight: equalWeight })));
+    const weights = allocatePercentages(criteria.map(() => 1));
+    setCriteria(criteria.map((c, i) => ({ ...c, weight: weights[i] })));
   };
 
   const handleWeightChange = (id: string, newWeight: number) => {
-    setCriteria((prev) => {
-      const target = prev.find((c) => c.id === id);
-      if (!target) return prev;
-
-      const oldWeight = target.weight;
-      const delta = newWeight - oldWeight;
-      const others = prev.filter((c) => c.id !== id);
-      const sumOthers = others.reduce((sum, c) => sum + c.weight, 0);
-
-      if (delta > 0 && sumOthers === 0) return prev;
-
-      let next = prev.map((c) => {
-        if (c.id === id) return { ...c, weight: newWeight };
-        if (sumOthers === 0) {
-          return {
-            ...c,
-            weight: Math.max(0, c.weight - delta / others.length),
-          };
-        }
-        return {
-          ...c,
-          weight: Math.max(0, c.weight - delta * (c.weight / sumOthers)),
-        };
-      });
-
-      const total = next.reduce((sum, c) => sum + c.weight, 0);
-      if (Math.abs(total - 100) > 0.01) {
-        const largestOther = [...next]
-          .filter((c) => c.id !== id)
-          .sort((a, b) => b.weight - a.weight)[0];
-        if (largestOther) {
-          largestOther.weight += 100 - total;
-        }
-      }
-
-      return next;
-    });
+    setCriteria(prev => changeWeight(prev, id, newWeight));
   };
 
   const updateScore = (
@@ -183,61 +149,41 @@ export default function App() {
 
   // --- Calculations ---
 
+  const scoresComplete = options.every(opt => completeRow(criteria, scores[opt.id]));
   const results = useMemo(() => {
-    return options
-      .map((opt) => {
-        let total = 0;
-        const breakdown: Record<string, number> = {};
-
-        criteria.forEach((crit) => {
-          const score = scores[opt.id]?.[crit.id] || 0;
-          const weightedScore = score * (crit.weight / 100);
-          total += weightedScore;
-          breakdown[crit.id] = weightedScore;
-        });
-
-        return { ...opt, total, breakdown };
-      })
-      .sort((a, b) => b.total - a.total);
-  }, [options, criteria, scores]);
+    if (!scoresComplete) return [];
+    return options.map(opt => ({ ...opt, ...weightedResult(criteria, scores[opt.id])! }))
+      .sort((a, b) => b.points - a.points);
+  }, [options, criteria, scores, scoresComplete]);
 
   const tradeoffStatement = useMemo(() => {
     if (results.length < 2) return null;
     const winner = results[0];
     const runnerUp = results[1];
-
-    if (winner.total === 0 && runnerUp.total === 0) return null;
-
-    const gains: string[] = [];
-    const sacrifices: string[] = [];
-
-    criteria.forEach((crit) => {
-      const wScore = scores[winner.id]?.[crit.id] || 0;
-      const rScore = scores[runnerUp.id]?.[crit.id] || 0;
-      const diff = wScore - rScore;
-
-      if (diff > 1) gains.push(crit.name);
-      else if (diff < -1) sacrifices.push(crit.name);
-    });
-
-    if (gains.length === 0 && sacrifices.length === 0) {
-      return `Both options are remarkably similar based on your current weights.`;
-    }
-
+    const tied = results.filter(opt => opt.points === winner.points);
     const formatList = (list: string[]) => {
-      if (list.length === 0) return "";
-      if (list.length === 1) return list[0];
+      if (list.length <= 1) return list[0] || "";
       if (list.length === 2) return `${list[0]} and ${list[1]}`;
       return `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`;
     };
-
-    if (sacrifices.length > 0 && gains.length > 0) {
-      return `To choose ${winner.name || "Option 1"} over ${runnerUp.name || "Option 2"}, you are accepting a lower score in ${formatList(sacrifices)} to maximize ${formatList(gains)}.`;
-    } else if (gains.length > 0) {
-      return `${winner.name || "Option 1"} strictly dominates ${runnerUp.name || "Option 2"} in ${formatList(gains)}.`;
-    } else {
-      return `${winner.name || "Option 1"} wins marginally across the board.`;
+    if (tied.length > 1) {
+      return `${formatList(tied.map(opt => opt.name))} tie for the highest weighted score under your current ratings and priorities.`;
     }
+
+    const gains: string[] = [];
+    const sacrifices: string[] = [];
+    criteria.forEach(crit => {
+      if (crit.weight === 0) return;
+      const diff = scores[winner.id][crit.id] - scores[runnerUp.id][crit.id];
+      if (diff > 0) gains.push(crit.name);
+      else if (diff < 0) sacrifices.push(crit.name);
+    });
+
+    const lead = `Under your current weights, ${winner.name} scores higher overall than ${runnerUp.name}.`;
+    if (sacrifices.length && gains.length) {
+      return `${lead} It has higher ratings for ${formatList(gains)}, but lower ratings for ${formatList(sacrifices)}.`;
+    }
+    return gains.length ? `${lead} It has higher ratings for ${formatList(gains)} and no lower ratings on weighted criteria.` : lead;
   }, [results, criteria, scores]);
 
   // --- Views ---
@@ -460,7 +406,7 @@ export default function App() {
         <div>
           <h3 className="font-semibold text-sm uppercase tracking-wider text-ink/80 mb-2">Why explicit weighting?</h3>
           <p className="text-ink/70 leading-relaxed text-sm">
-            Most decisions involve genuine tradeoffs. We typically make these implicitly, under the influence of whichever attribute is most salient in the moment. By forcing weights to sum to exactly 100%, we prevent "attribute substitution" and reveal the true cost of your priorities.
+            Most decisions involve genuine tradeoffs. We typically make these implicitly, under the influence of whichever attribute is most salient in the moment. By forcing weights to sum to exactly 100%, we can reduce reliance on "attribute substitution" and make the tradeoffs between your priorities more explicit.
           </p>
         </div>
       </div>
@@ -480,6 +426,8 @@ export default function App() {
               max="100"
               step="1"
               value={crit.weight}
+              aria-label={`${crit.name} weight`}
+              disabled={criteria.length === 1}
               onChange={(e) =>
                 handleWeightChange(crit.id, parseFloat(e.target.value))
               }
@@ -491,7 +439,7 @@ export default function App() {
 
       <div className="mt-16 flex justify-end">
         <button
-          onClick={() => setStep(4)}
+          onClick={() => { setShowWeightedScores(false); setStep(4); }}
           className="bg-ink text-paper px-8 py-4 rounded-full font-medium flex items-center gap-2 hover:bg-ink/90 transition-all"
         >
           Score Options <ArrowRight size={20} />
@@ -505,7 +453,7 @@ export default function App() {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
-      className="max-w-4xl mx-auto"
+      className="max-w-6xl mx-auto"
     >
       <button
         onClick={() => setStep(3)}
@@ -515,12 +463,23 @@ export default function App() {
       </button>
 
       <h1 className="font-display text-5xl mb-4 text-balance">
-        The Objective Matrix
+        The Decision Matrix
       </h1>
       <p className="text-ink/70 mb-12 text-lg">
-        Score each option on each criterion from 1 (Poor) to 10 (Excellent).
+        Score each option on each criterion from 1 (Poor) to 10 (Excellent). Higher always means more desirable, including lower costs.
       </p>
 
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink/60">Totals are hidden by default so they don’t influence your ratings.</p>
+        <button
+          type="button"
+          aria-pressed={showWeightedScores}
+          onClick={() => setShowWeightedScores(value => !value)}
+          className="text-sm font-medium border border-ink/15 rounded-full px-4 py-2 hover:bg-white/60 transition-colors"
+        >
+          {showWeightedScores ? "Hide weighted scores" : "Show weighted scores"}
+        </button>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -531,11 +490,13 @@ export default function App() {
               {criteria.map((crit) => (
                 <th
                   key={crit.id}
-                  className="p-4 border-b border-ink/10 font-semibold uppercase tracking-wider text-sm text-ink/60 w-32"
+                  className="p-4 border-b border-ink/10 font-semibold uppercase tracking-wider text-sm text-ink/60 min-w-[8rem]"
                 >
                   {crit.name}
+                  <span className="block font-mono font-normal mt-1 normal-case tracking-normal">{crit.weight}%</span>
                 </th>
               ))}
+              {showWeightedScores && <th scope="col" className="p-4 border-b border-ink/10 font-semibold uppercase tracking-wider text-sm text-ink/60 whitespace-nowrap">Weighted score</th>}
             </tr>
           </thead>
           <tbody>
@@ -553,13 +514,15 @@ export default function App() {
                         min="1"
                         max="10"
                         placeholder="-"
+                        aria-label={`${opt.name}: ${crit.name} score`}
+                        aria-invalid={!!scores[opt.id]?.[crit.id] && !validScore(scores[opt.id]?.[crit.id])}
                         className="w-16 bg-white/50 border border-ink/10 rounded-lg px-3 py-2 text-center font-mono outline-none focus:border-ink/50 focus:bg-white transition-all"
                         value={scores[opt.id]?.[crit.id] || ""}
                         onChange={(e) =>
                           updateScore(
                             opt.id,
                             crit.id,
-                            parseInt(e.target.value) || 0,
+                            Number(e.target.value) || 0,
                           )
                         }
                       />
@@ -573,16 +536,19 @@ export default function App() {
                     </div>
                   </td>
                 ))}
+                {showWeightedScores && <td className="p-4 font-mono font-semibold whitespace-nowrap">{completeRow(criteria, scores[opt.id]) ? displayScore(weightedResult(criteria, scores[opt.id])!.points) : "—"}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <div className="mt-16 flex justify-end">
+      <div className="mt-16 flex flex-wrap items-center justify-end gap-4">
+        {!scoresComplete && <span className="text-sm text-ink/60">Complete every rating with a whole number from 1 to 10.</span>}
         <button
-          onClick={() => setStep(5)}
-          className="bg-ink text-paper px-8 py-4 rounded-full font-medium flex items-center gap-2 hover:bg-ink/90 transition-all"
+          disabled={!scoresComplete}
+          onClick={() => { if (scoresComplete) setStep(5); }}
+          className="bg-ink text-paper px-8 py-4 rounded-full font-medium flex items-center gap-2 hover:bg-ink/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Reveal Results <BarChart2 size={20} />
         </button>
@@ -608,7 +574,7 @@ export default function App() {
         exit={{ opacity: 0, y: -20 }}
         className="max-w-6xl mx-auto"
       >        <button
-          onClick={() => setStep(4)}
+          onClick={() => { setShowWeightedScores(false); setStep(4); }}
           className="mb-8 flex items-center gap-2 text-sm font-medium text-ink/60 hover:text-ink transition-colors"
         >
           <ChevronLeft size={16} /> Back to Scoring
@@ -652,19 +618,19 @@ export default function App() {
 
             {/* Chart */}
             <div className="space-y-8">
-              {results.map((opt, index) => (
+              {results.map((opt) => (
                 <div key={opt.id} className="relative">
                   <div className="flex justify-between items-end mb-2">
                     <div className="flex items-center gap-3">
-                      {index === 0 && <Check size={20} className="text-ink" />}
+                      {opt.points === results[0].points && <Check size={20} className="text-ink" />}
                       <span
-                        className={`font-medium text-xl ${index === 0 ? "text-ink" : "text-ink/60"}`}
+                        className={`font-medium text-xl ${opt.points === results[0].points ? "text-ink" : "text-ink/60"}`}
                       >
                         {opt.name}
                       </span>
                     </div>
                     <span className="font-mono font-semibold text-lg">
-                      {opt.total.toFixed(1)}{" "}
+                      {displayScore(opt.points)}{" "}
                       <span className="text-sm text-ink/40 font-normal">
                         / 10
                       </span>
@@ -727,7 +693,7 @@ export default function App() {
                 Sensitivity Analysis
               </h3>
               <p className="text-sm text-ink/60 mb-8">
-                Drag the weights below to see how robust your decision is.
+                Adjust the weights to explore how sensitive the ranking is to your priorities. Other weights adjust proportionally.
               </p>
 
               <div className="space-y-6">
@@ -751,6 +717,8 @@ export default function App() {
                       max="100"
                       step="1"
                       value={crit.weight}
+              aria-label={`${crit.name} weight`}
+              disabled={criteria.length === 1}
                       onChange={(e) =>
                         handleWeightChange(crit.id, parseFloat(e.target.value))
                       }

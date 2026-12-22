@@ -8,7 +8,7 @@ Do not merge or activate production until integrated tests and budget review pas
 - premortem-studio: `WYSIATI46/yl-app-premortem-studio` branch `pilot/secure-ai-migration` commit `4b595b803d8db198bf644737c66f179de9f9c391`
 - second-opinion: `WYSIATI46/yl-app-second-opinion` branch `pilot/secure-ai-migration` commit `fbe3d3e1e60b799993323179d688a37227909c86`
 - decision-speed: `WYSIATI46/yl-app-decision-speed` branch `pilot/secure-ai-migration` commit `961e18f01a811f0cfec11249710a671a9fafa6cc`
-- tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `42147d78e75fe3b79e5efd61a2c41e787db64e9f`
+- tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `a00383e8f32ca61d710171e7d5c263443a1bffe3`
 - experiencing-remembering: `WYSIATI46/yl-app-experiencing-remembering` branch `pilot/secure-ai-migration` commit `c644b4b975f56cc4f57af7c929be92ced144eca8`
 
 - bias-scenario-lab: `WYSIATI46/yl-app-bias-scenario-lab` branch `pilot/secure-ai-migration` commit `bb679d4002c18e6fe674b72c3e503699b357927d`
@@ -65,3 +65,7 @@ Approval: maximum ten live requests or estimated $0.25, no billing changes. Ten 
 | Second Opinion / perspectives | Enter the Crucible succeeded with two meaningful challenges and falsification conditions. | Memo synthesis and full flow not yet live-tested. |
 
 Other migrated actions still need targeted manual evaluation, including Decision Speed, Tradeoff Visualizer, Experience/Remembering, Bias Lab, Heuristics, Decision Protocol, and Fit Checker. Five of the six newly migrated standalone projects passed build checks; Rights Mapper has no corresponding standalone deployment record. Integrated protected QA preview exercised the shared API. Non-AI artifacts require a separate UI regression pass. Do not mistake successful builds or mocks for live output quality. Production remains untouched; revoked Gemini credentials can leave public versions nonfunctional until a separately authorized release.
+
+## Tradeoff Visualizer — user-led QA (Dec 22)
+- User completed manual 3-option/5-criterion enterprise AI-adoption example. Baseline weighted scores 7.20, 7.05, 8.05 verified; sensitivity slider reversed the leader as expected. Original screen displayed independently rounded weights totaling 99% and rounded 7.05 downward.
+- User approved hidden-by-default optional weighted score column, criterion weights in headers, Decision Matrix name, and clearer comparisons. Updated pilot to use integer percentage allocations summing to exactly 100, accurate half-up display rounding, clearer qualified tradeoff statements, tie recognition, and mandatory valid integer ratings before results. Five deterministic calculation tests passed locally; protected preview UI verification pending. Existing AI-assisted scoring still needs a separately approved live test; no new provider requests used.
