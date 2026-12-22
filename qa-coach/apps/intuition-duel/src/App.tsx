@@ -46,7 +46,8 @@ const STORAGE_KEY = "yl-intuition-duel-history";
 function loadHistory(): SessionRecord[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(r=>r && typeof r.questionText==="string" && typeof r.domain==="string" && Number.isFinite(r.userEstimate) && r.userEstimate>=0 && r.userEstimate<=100 && Number.isFinite(r.aiEstimate) && r.aiEstimate>=0 && r.aiEstimate<=100 && Number.isFinite(r.timestamp)).slice(-20) : [];
   } catch {
     return [];
   }
@@ -67,7 +68,7 @@ function computeMetaInsight(records: SessionRecord[]) {
 
 type RationaleItem = {
   reason: string;
-  weight: number;
+  weight?: number;
 };
 
 type Question = {
@@ -422,7 +423,7 @@ function DomainSelection({
               <div className="p-4 bg-[#f5f2ed] border border-[#1a1a1a] rounded-full group-hover:bg-[#1a1a1a] group-hover:text-white transition-colors">
                 <Icon className="w-8 h-8" />
               </div>
-              <h3 className="font-display text-2xl">{domain.name}</h3>
+              <h3 className="font-display text-2xl">{domain.name}</h3><span className="text-xs opacity-70">{QUESTIONS.some(q=>q.domain===domain.id) ? "Static practice" : "AI-generated scenario"}</span>
             </button>
           );
         })}
@@ -707,7 +708,7 @@ function RevealAndAnalysis({
               Rationale Comparison
             </h3>
             <p className="font-sans text-base opacity-80">
-              Comparing your reasoning against the AI's weighted factors.
+              Comparing possible reasons, not estimated numerical weights.
             </p>
           </header>
 
@@ -738,7 +739,7 @@ function RevealAndAnalysis({
                   <ul className="space-y-3">
                     {question.aiRightRationale.map((item, i) => (
                       <li key={i} className="flex items-start space-x-3 text-sm font-sans leading-relaxed">
-                        <span className="font-mono text-xs font-bold text-orange-600 mt-0.5 shrink-0 w-8">{item.weight}%</span>
+                        <span className="text-orange-600 mt-0.5" aria-hidden="true">•</span>
                         <span className="italic">{item.reason}</span>
                       </li>
                     ))}
@@ -749,7 +750,7 @@ function RevealAndAnalysis({
                   <ul className="space-y-3">
                     {question.aiWrongRationale.map((item, i) => (
                       <li key={i} className="flex items-start space-x-3 text-sm font-sans leading-relaxed">
-                        <span className="font-mono text-xs font-bold text-orange-600 mt-0.5 shrink-0 w-8">{item.weight}%</span>
+                        <span className="text-orange-600 mt-0.5" aria-hidden="true">•</span>
                         <span className="italic">{item.reason}</span>
                       </li>
                     ))}
@@ -790,10 +791,12 @@ export default function App() {
   const [questionIndex, setQuestionIndex] = useState<number>(0);
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
 
+  const [generationError,setGenerationError]=useState("");
   const getQuestions=async(domain:string):Promise<Question[]>=>{
-    try{return await generateQuestionsForDomain(domain)}catch(error){alert(error instanceof Error?error.message:'AI unavailable. Try a built-in domain.');return []}
+    setGenerationError("");
+    try{return await generateQuestionsForDomain(domain)}catch(error){setGenerationError(error instanceof Error?error.message:'AI unavailable. Try a built-in domain.');return []}
   };
-  const handleStart = () => setView("domain_selection");
+  const handleStart = () => {setGenerationError("");setView("domain_selection");};
 
   const handleClearHistory = () => {
     setHistory([]);
@@ -884,11 +887,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen p-4 md:p-8 relative">
-      <p className="max-w-5xl mx-auto mb-3 text-xs text-center opacity-70">Built-in estimates are static illustrative examples; custom AI scenarios are fictional. Neither is a scored or resolved forecast. Custom topics are sent to AI; avoid confidential details.</p>
+      <p className="max-w-5xl mx-auto mb-3 text-xs text-center opacity-70">Built-in estimates and supporting claims are static, unverified examples. AI-generated scenarios are fictional. Neither is a scored or resolved forecast. Topics marked AI-generated are sent to AI; avoid confidential details.</p>
       <AnimatePresence mode="wait">
         {view === "dashboard" && (
           <Dashboard key="dashboard" onStart={handleStart} history={history} onClearHistory={handleClearHistory} />
         )}
+        {view === "domain_selection" && generationError && <p role="alert" className="max-w-5xl mx-auto p-3 text-red-700 bg-red-50 rounded">{generationError} Choose a static practice topic or try later.</p>}
         {view === "domain_selection" && (
           <DomainSelection 
             key="domain" 

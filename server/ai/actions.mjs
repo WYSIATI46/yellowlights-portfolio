@@ -28,10 +28,10 @@ const symbols=Object.keys(ptceElements);
 const classifications=['Archetype','Phenomenon','Paradox','Compound'];
 const synthesis=obj({name:str,formula:str,description:str,useCase:str,stability:integer,type:{type:'string',enum:classifications}});
 const synthValid=v=>keys(v,['name','formula','description','useCase','stability','type'])&&text(v.name,160)&&text(v.formula,100)&&text(v.description,1200)&&text(v.useCase,900)&&int(v.stability,0,100)&&classifications.includes(v.type);
-const reasoningItem=obj({reason:str,weight:integer});
-const weighted=v=>Array.isArray(v)&&v.length===3&&v.every(x=>keys(x,['reason','weight'])&&text(x.reason,450)&&int(x.weight,0,100))&&v.reduce((s,x)=>s+x.weight,0)===100&&new Set(v.map(x=>x.reason.trim().toLowerCase())).size===3;
+const reasoningItem=obj({reason:str});
+const reasoningFactors=v=>Array.isArray(v)&&v.length===3&&v.every(x=>keys(x,['reason'])&&text(x.reason,450))&&new Set(v.map(x=>x.reason.trim().toLowerCase())).size===3;
 const forecastQuestion=obj({text:str,aiEstimate:num,aiReasoningType:str,aiRationale:str,aiRightRationale:arr(reasoningItem),aiWrongRationale:arr(reasoningItem),humanFactors:arr(str),aiFactors:arr(str)});
-const forecastValid=q=>keys(q,Object.keys(forecastQuestion.properties))&&text(q.text,600)&&probability(q.aiEstimate)&&text(q.aiReasoningType,100)&&text(q.aiRationale,800)&&weighted(q.aiRightRationale)&&weighted(q.aiWrongRationale)&&texts(q.humanFactors,3,3,250)&&texts(q.aiFactors,3,3,250);
+const forecastValid=q=>keys(q,Object.keys(forecastQuestion.properties))&&text(q.text,600)&&probability(q.aiEstimate)&&text(q.aiReasoningType,100)&&text(q.aiRationale,800)&&reasoningFactors(q.aiRightRationale)&&reasoningFactors(q.aiWrongRationale)&&texts(q.humanFactors,3,3,250)&&texts(q.aiFactors,3,3,250);
 const quizQuestion=obj({text:str,isTrue:{type:'boolean'},aiReasoning:str,difficulty:{type:'string',enum:['Easy','Medium','Hard']}});
 const decisionContext=d=>text(d.statement,1500)&&text(d.objectives,1500,0);
 const riskLevels=['Low','Medium','High'];
@@ -63,9 +63,9 @@ export const actions=Object.freeze({
   },
   'ptce.analyze': {
     maxTokens:1100, validate:d=>keys(d,['scenario'])&&text(d.scenario,2500),
-    system:prompt('Use this fixed learning taxonomy: '+JSON.stringify(ptceElements)+'. Suggest zero to four plausible mechanisms with distinct symbols, hypothetical fit ratings (not probabilities), reasoning grounded in the scenario, alternative explanations, and practical questions/interventions. Do not diagnose people or assert bias was proven; acknowledge uncertainty.'),
-    schema:obj({title:str,assessment:str,recommendation:str,elements:arr(obj({symbol:{type:'string',enum:symbols},confidence:integer,reasoning:str}))}),
-    output:r=>keys(r,['title','assessment','recommendation','elements'])&&text(r.title,160)&&text(r.assessment,1500)&&text(r.recommendation,1500)&&Array.isArray(r.elements)&&r.elements.length<=4&&r.elements.every(e=>keys(e,['symbol','confidence','reasoning'])&&symbols.includes(e.symbol)&&int(e.confidence,0,100)&&text(e.reasoning,700))&&new Set(r.elements.map(e=>e.symbol)).size===r.elements.length,
+    system:prompt('Use this fixed learning taxonomy: '+JSON.stringify(ptceElements)+'. Suggest zero to four plausible mechanisms with distinct symbols, reasoning grounded in the scenario, alternative explanations, and practical questions/interventions. Do not diagnose people or assert bias was proven; acknowledge uncertainty.'),
+    schema:obj({title:str,assessment:str,recommendation:str,elements:arr(obj({symbol:{type:'string',enum:symbols},reasoning:str}))}),
+    output:r=>keys(r,['title','assessment','recommendation','elements'])&&text(r.title,160)&&text(r.assessment,1500)&&text(r.recommendation,1500)&&Array.isArray(r.elements)&&r.elements.length<=4&&r.elements.every(e=>keys(e,['symbol','reasoning'])&&symbols.includes(e.symbol)&&text(e.reasoning,700))&&new Set(r.elements.map(e=>e.symbol)).size===r.elements.length,
   },
   'ptce.roleplay': {
     maxTokens:280, validate:d=>keys(d,['archetype','history'])&&synthValid(d.archetype)&&Array.isArray(d.history)&&d.history.length>=1&&d.history.length<=5&&d.history.every(m=>keys(m,['role','content'])&&['user','model'].includes(m.role)&&text(m.content,1000))&&d.history.at(-1).role==='user',
@@ -74,7 +74,7 @@ export const actions=Object.freeze({
   },
   'intuition.scenarios': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
-    system:prompt('Generate exactly 3 distinct fictional forecasting thought experiments in the given domain. Each question must clearly state the hypothetical setting, measurable binary outcome, and time horizon relative to the imagined start (not real dates); no claim of actual current facts, live sources or actual historical trends. AI estimate is illustrative and uncalibrated. Give three distinct reasons supporting and three against, each set of integer salience weights totaling 100; three human and three AI perspective factors. These weights are illustrative, not probabilities.'),
+    system:prompt('Generate exactly 3 distinct fictional forecasting thought experiments in the given domain. Each question must clearly state the hypothetical setting, measurable binary outcome, and time horizon relative to the imagined start (not real dates); no claim of actual current facts, live sources or actual historical trends. AI estimate is illustrative and uncalibrated. Give three distinct short reasons supporting and three against, each under 20 words; three brief human and three brief AI perspective factors. Keep the overall rationale under 40 words. Do not estimate numerical weights for reasons.'),
     schema:obj({questions:arr(forecastQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===3&&r.questions.every(forecastValid)&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===3,
   },
   'judgment.practice': {

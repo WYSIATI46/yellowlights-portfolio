@@ -10,7 +10,7 @@ const questions=['What evidence supports your assessment?','What is the comparis
 const contexts=Object.fromEntries(['reversibility','stakes','time','info','expertise','emotion'].map(k=>[k,'']));
 const answers=Object.fromEntries(Object.keys(contexts).map(k=>[k,3]));
 const synth={name:'The loop',formula:'La + Sc',description:'Illustrative competing motives.',useCase:'A fictional team continues a pilot.',stability:42,type:'Compound'};
-const weights=[{reason:'First factor',weight:40},{reason:'Second factor',weight:35},{reason:'Third factor',weight:25}];
+const weights=[{reason:'First factor'},{reason:'Second factor'},{reason:'Third factor'}];
 const forecasts=[1,2,3].map(i=>({text:'Fictional project '+i+': will it reach its target in six months?',aiEstimate:45,aiReasoningType:'Scenario reasoning',aiRationale:'An illustrative estimate only.',aiRightRationale:weights,aiWrongRationale:weights,humanFactors:['Local context','Motivation','Experience'],aiFactors:['Consistency','Compare options','Consider alternatives']}));
 const quiz=Array.from({length:10},(_,i)=>({text:'Practice statement '+i,isTrue:i%2===0,aiReasoning:'Provisional answer',difficulty:i<3?'Easy':i<6?'Medium':'Hard'}));
 const fitQuestions=['What specific decision does this dashboard support?','Who makes that decision, and on what cadence?','What action changes if the key metric moves up? Moves down?','What threshold or signal would trigger an intervention?','Is there a counter-metric that could reverse this interpretation?','What is the cost of acting on a false signal in either direction?'];
@@ -32,7 +32,7 @@ const cases=[
  ['bayes.extract',{claim:'Prior 0%, sensitivity 90%, no false positive rate stated'},{baseRate:0,sensitivity:90,falsePositiveRate:null},{baseRate:-1,sensitivity:90,falsePositiveRate:null}],
  ['bayes.explain',{prior:1,sensitivity:90,fpr:9,question:'Why is it surprising?'},{answer:'False positives can outnumber true positives.'},{answer:''}],
  ['ptce.synthesize',{symbols:['La','Sc']},synth,{...synth,formula:'La + Cb'}],
- ['ptce.analyze',{scenario:'A fictional team continues a pilot'},{title:'Possible mechanisms',assessment:'Consider sunk cost.',recommendation:'Review marginal future benefits.',elements:[{symbol:'Sc',confidence:40,reasoning:'Past spend may matter.'}]},{title:'Invalid',assessment:'A',recommendation:'B',elements:[{symbol:'ZZ',confidence:40,reasoning:'Unknown'}]}],
+ ['ptce.analyze',{scenario:'A fictional team continues a pilot'},{title:'Possible mechanisms',assessment:'Consider sunk cost.',recommendation:'Review marginal future benefits.',elements:[{symbol:'Sc',reasoning:'Past spend may matter.'}]},{title:'Invalid',assessment:'A',recommendation:'B',elements:[{symbol:'ZZ',reasoning:'Unknown'}]}],
  ['ptce.roleplay',{archetype:synth,history:[{role:'user',content:'What would change your mind?'}]},{reply:'Perhaps a better alternative.'},{reply:''}],
  ['intuition.scenarios',{domain:'Product development'},{questions:forecasts},{questions:[{...forecasts[0],aiRightRationale:[{reason:'Invalid',weight:50}]}]}],
  ['judgment.practice',{domain:'Science'},{questions:quiz},{questions:quiz.slice(0,9)}],
@@ -59,7 +59,7 @@ test('emotion 5 requires constrained profile',async()=>{const h=harness(cases[6]
 test('intensity outside bounds is rejected',async()=>{const h=harness(cases[3][2]);assert.equal((await h.handle(req(cases[3][0],{...cases[3][1],moments:[{title:'A',intensity:20},{title:'B',intensity:2}]}))).status,400);assert.equal(h.calls.length,0)});
 
 test('Bayes zero and unknown remain distinct',()=>{assert.equal(actions['bayes.extract'].output({baseRate:0,sensitivity:null,falsePositiveRate:0}),true);assert.equal(actions['bayes.extract'].output({baseRate:'0',sensitivity:null,falsePositiveRate:0}),false);});
-test('Intuition rejects weights not totaling 100',()=>{const q=structuredClone(forecasts);q[0].aiRightRationale[0].weight=41;assert.equal(actions['intuition.scenarios'].output({questions:q}),false);});
+test('Intuition rejects unsupported numerical rationale weights',()=>{const q=structuredClone(forecasts);q[0].aiRightRationale[0].weight=41;assert.equal(actions['intuition.scenarios'].output({questions:q}),false);});
 test('PTCE rejects duplicate or unknown symbols',()=>{assert.equal(actions['ptce.synthesize'].validate({symbols:['La','La']}),false);assert.equal(actions['ptce.synthesize'].validate({symbols:['XX']}),false);});
 
 test('Judgment accepts ten distinct examples of mixed difficulty without a predictable true/false quota',()=>{const q=quiz.map((x,i)=>({...x,isTrue:i<6,difficulty:'Medium'}));assert.equal(actions['judgment.practice'].output({questions:q}),true);assert.equal(actions['judgment.practice'].output({questions:[q[0],...q.slice(0,9)]}),false);});
