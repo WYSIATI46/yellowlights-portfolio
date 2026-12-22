@@ -5,10 +5,10 @@ Do not merge or activate production until integrated tests and budget review pas
 ## Prepared for QA
 
 - Reasoning Coach (existing verified pilot)
-- premortem-studio: `WYSIATI46/yl-app-premortem-studio` branch `pilot/secure-ai-migration` commit `1e9ff630cb7f756a9479e22cb83aa5df227a8c00`
-- second-opinion: `WYSIATI46/yl-app-second-opinion` branch `pilot/secure-ai-migration` commit `be386fb5e942cf42f5aa1e1e1755c91b3c111ffc`
+- premortem-studio: `WYSIATI46/yl-app-premortem-studio` branch `pilot/secure-ai-migration` commit `4b595b803d8db198bf644737c66f179de9f9c391`
+- second-opinion: `WYSIATI46/yl-app-second-opinion` branch `pilot/secure-ai-migration` commit `fbe3d3e1e60b799993323179d688a37227909c86`
 - decision-speed: `WYSIATI46/yl-app-decision-speed` branch `pilot/secure-ai-migration` commit `961e18f01a811f0cfec11249710a671a9fafa6cc`
-- tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `16b6e28d3e044b1c0aac146f8b8b18f13ff50be0`
+- tradeoff-visualizer: `WYSIATI46/yl-app-tradeoff-visualizer` branch `pilot/secure-ai-migration` commit `42147d78e75fe3b79e5efd61a2c41e787db64e9f`
 - experiencing-remembering: `WYSIATI46/yl-app-experiencing-remembering` branch `pilot/secure-ai-migration` commit `c644b4b975f56cc4f57af7c929be92ced144eca8`
 
 - bias-scenario-lab: `WYSIATI46/yl-app-bias-scenario-lab` branch `pilot/secure-ai-migration` commit `bb679d4002c18e6fe674b72c3e503699b357927d`
@@ -17,7 +17,7 @@ Do not merge or activate production until integrated tests and budget review pas
 
 Review the Base Rate Finder product changes: reference classes are proposed research directions, observed counts and source are user-supplied, unknown stays unknown, and the explicit weighted blend is illustrative, not a validated forecast. Review Heuristics custom examples: fictional descriptions, no invented empirical statistics; built-in statistics are unchanged and still need evidence review.
 
-The separate app previews are build checks only: the actual integrated QA preview is same-origin on the portfolio, with the preview-only credential and Redis quota. Keep the protected QA branch unmerged. No paid provider tests were used in this migration.
+The separate app previews are build checks only: the actual integrated QA preview is same-origin on the portfolio, with the preview-only credential and Redis quota. Keep the protected QA branch unmerged. No paid provider tests were used in the initial Dec 21 migration.
 
 ## Next wave
 
@@ -27,7 +27,7 @@ The separate app previews are build checks only: the actual integrated QA previe
 - Human–AI Decision Rights Mapper (not on current primary route list): inspect before enabling.
 - Non-AI artifacts: no provider migration required; regression review separately.
 
-## Tomorrow's checklist
+## Release gate checklist
 
 1. Check integrated preview build(s), protected routes and browser asset bundles; validate no provider calls originate in browser.
 2. Run representative live tests under the existing restricted QA allowance only after approval; inspect model ID, input/output tokens, errors, and quota records (no private text). Confirm fallback paths and quality. Do not increase billing or quotas.
@@ -37,14 +37,31 @@ The separate app previews are build checks only: the actual integrated QA previe
 ## 2026-12-22 second wave
 
 Prepared 6 more app pilot branches; source pins:
-- periodic-table: WYSIATI46/Periodic-Table-of-Cognitive-Elements@b963fcdc421130208cc814aad194facd3376e5e8
-- intuition-duel: WYSIATI46/yl-app-intuition-duel@fba62e247ffb51433791e158b6eb4dc194316943
-- bayesian-translator: WYSIATI46/yl-app-bayesian-translator@b41fa5fd959f7c22f0ac2af39c0a7bf229101103
-- judgment-calibrator: WYSIATI46/yl-app-judgment-calibrator@c6e456143f386de51288e7da04bb6d5cbc47a615
-- decision-to-dashboard-fit-checker: WYSIATI46/yl-app-decisiontodashboard-fit-checker@1ae8aa72c4713f976094782e26b6fc37d493d1e5
-- human-ai-decision-rights-mapper: WYSIATI46/yl-app-human-ai-decision-rights-mapper@16fd8dbc7a5f9d8d72d4efacec49305d4b98ec6d
+- periodic-table: WYSIATI46/Periodic-Table-of-Cognitive-Elements@2b28f345cd2dd6e3482403ed1b712ad53953f9e9
+- intuition-duel: WYSIATI46/yl-app-intuition-duel@37e78cb1e6ef32298391d0095e26c71d1f9ab553
+- bayesian-translator: WYSIATI46/yl-app-bayesian-translator@1269ae0c495a0a9396ad4addcdd004003bd8bac0
+- judgment-calibrator: WYSIATI46/yl-app-judgment-calibrator@59f3b4aa8bb7fc5b7bbd5969007d0867224150bb
+- decision-to-dashboard-fit-checker: WYSIATI46/yl-app-decisiontodashboard-fit-checker@5371d815c332812755e848eef24a480ea04ca534
+- human-ai-decision-rights-mapper: WYSIATI46/yl-app-human-ai-decision-rights-mapper@6b756148e1793a8eceb4aec435e017072dcc5c2c
 - Decision Protocol is part of the portfolio: four fixed actions; user-triggered AI only. Retired legacy Gemini endpoint.
-- Automated regression: 139 tests pass locally (mocked provider and Redis). Live preview tests are separate.
+- Automated regression: 142 tests pass locally (mocked provider and Redis). Live preview tests are separate.
 - Judgment Calibrator: offline arithmetic questions, AI-generated trivia not counted until independently resolved; personal future forecasts deferred. Intuition Duel measures estimate disagreement, not calibrated accuracy. Bayesian Translator asks for explicit rate confirmation; missing values/undefined conditionals stay unknown. Periodic Table labels archetypes and roleplay as illustrative.
-- Fit Checker and Rights Mapper: ancillary routes in QA only; verify before linking publicly. Fit score is not validated. Small copy/encoding corrections in pinned QA sources must be carried back to source app pilot branches before production rollout.
+- Fit Checker and Rights Mapper: ancillary routes in QA only; verify before linking publicly. Fit score is not validated. Targeted user-facing encoding corrections and the Pre-Mortem timeline correction have been carried back to the pinned app branches. Build-comment encoding is cosmetic.
 - Use protected QA preview, no production promotion. Review non-AI apps separately.
+
+## Dec 22 controlled live QA results
+
+Approval: maximum ten live requests or estimated $0.25, no billing changes. Ten requests used; all provider responses HTTP 200, seven usable app responses, three rejected outputs. Across the three preview deployments: 6,422 input tokens, 8,612 output tokens, no cache tokens; estimated $0.004948 at the quoted Haiku rates of $0.10/$0.50 per million. This is a calculation, not a billing invoice. No further paid tests without approval.
+
+| App/action | Evidence | Remaining work |
+|---|---|---|
+| Judgment Calibrator / practice | First response rejected; retest passed. Offline arithmetic scored 0.250 at 50% for a true outcome. AI answer stays unscored until independently verified. | Review factual question provenance and full session; personal future forecasts deferred. |
+| Bayesian Translator / extract | Explicit fictional 2%, 90%, 5% inputs extracted; user confirms; local posterior 26.9%. | Test ambiguous rates and explanatory action. |
+| Base Rate Finder / reference classes | Three proposed research directions, user-entered 6/10 yields 60%; 75/25 blend with 80% inside view yields 65%. | Evidence source and other scenarios. |
+| Intuition Duel / scenarios | Two responses rejected by contract, static fallback remains available. Removed fictitious AI scoring. Added field-name/count diagnostics (no contents), 142 mock tests pass. | Do not release custom generation until a subsequent approved live test passes; inspect diagnostics, then fix the specific invalid fields. |
+| Periodic Table / analyze | Plausible hypotheses and alternative explanations. False precision removed, recommendation displayed on later build. | Revised output not live-tested; synthesize/roleplay also need testing. |
+| Rights Mapper / decompose | Eight process nodes returned, first step classification UI verified. | Complete mapping, export, and standalone deployment checks if needed. |
+| Pre-Mortem / red team | Three substantive challenges; tripwires and report exercised. | Corrected hard-coded 18-month prompts to use entered timeline; verify revised build. |
+| Second Opinion / perspectives | Enter the Crucible succeeded with two meaningful challenges and falsification conditions. | Memo synthesis and full flow not yet live-tested. |
+
+Other migrated actions still need targeted manual evaluation, including Decision Speed, Tradeoff Visualizer, Experience/Remembering, Bias Lab, Heuristics, Decision Protocol, and Fit Checker. Five of the six newly migrated standalone projects passed build checks; Rights Mapper has no corresponding standalone deployment record. Integrated protected QA preview exercised the shared API. Non-AI artifacts require a separate UI regression pass. Do not mistake successful builds or mocks for live output quality. Production remains untouched; revoked Gemini credentials can leave public versions nonfunctional until a separately authorized release.

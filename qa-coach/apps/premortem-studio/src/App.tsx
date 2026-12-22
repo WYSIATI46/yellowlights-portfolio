@@ -207,7 +207,7 @@ export default function App() {
               </div>
               <h2 className="font-display text-4xl text-ink">The Success Story</h2>
               <p className="text-ink/70 font-sans text-balance">
-                Imagine it is 18 months from now. The decision was a massive success. Describe what happened and how you feel.
+                Imagine reaching the end of your planned timeline{data.timeline.trim() ? ` (${data.timeline.trim()})` : ""}. The decision was a massive success. Describe what happened and how you feel.
               </p>
             </div>
 
@@ -215,7 +215,7 @@ export default function App() {
               value={data.successStory}
               onChange={(e) => updateData({ successStory: e.target.value })}
               className="w-full bg-white border border-ink/20 rounded-2xl p-6 font-sans text-lg leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-shadow min-h-[300px] resize-y"
-              placeholder="It's 18 months later and..."
+              placeholder="At the end of the planned timeline..."
             />
           </motion.div>
         );
@@ -234,7 +234,7 @@ export default function App() {
               </div>
               <h2 className="font-display text-4xl text-ink">The Failure Story</h2>
               <p className="text-ink/70 font-sans text-balance">
-                Imagine it is 18 months from now. The project failed completely. Describe what went wrong.
+                Imagine reaching the end of your planned timeline{data.timeline.trim() ? ` (${data.timeline.trim()})` : ""}. The project failed completely. Describe what went wrong.
               </p>
             </div>
 
@@ -247,7 +247,7 @@ export default function App() {
               value={data.failureStory}
               onChange={(e) => updateData({ failureStory: e.target.value })}
               className="w-full bg-white border border-ink/20 rounded-2xl p-6 font-sans text-lg leading-relaxed focus:outline-none focus:ring-2 focus:ring-red-500/50 transition-shadow min-h-[300px] resize-y"
-              placeholder="It's 18 months later. Everything fell apart because..."
+              placeholder="At the end of the planned timeline, everything fell apart because..."
             />
           </motion.div>
         );

@@ -261,7 +261,7 @@ export default function App() {
             <strong className="text-ink font-semibold">How it works:</strong> You will define a decision, list your options, and establish the criteria that matter. After assigning weights and scoring each option, a dynamic visualization will reveal what your preferences actually imply.
           </p>
           <p>
-            <strong className="text-ink font-semibold">The Goal:</strong> By externalizing the decision structure and forcing explicit weighting, this tool helps you avoid bias and reveals the actual tradeoffs you are makingâoften prompting surprising insights.
+            <strong className="text-ink font-semibold">The Goal:</strong> By externalizing the decision structure and forcing explicit weighting, this tool helps you avoid bias and reveals the actual tradeoffs you are making—often prompting surprising insights.
           </p>
         </div>
       </div>

@@ -148,7 +148,7 @@ export default function App() {
                     <strong className="font-semibold">What is this?</strong> A structured perspective-taking tool that generates rigorous, personalized "second opinions" on any decision or belief. It simulates how a variety of expert perspectives, adversarial critics, and stakeholder viewpoints would assess your reasoning.
                   </p>
                   <p>
-                    <strong className="font-semibold">How it works:</strong> Click <strong>Start Simulation</strong> to state your current best thinking on a decision or plan. You'll select 2â4 analytical "lenses" to apply. The app will generate specific objections and pivot questions for each lens. You can then respond to these challenges.
+                    <strong className="font-semibold">How it works:</strong> Click <strong>Start Simulation</strong> to state your current best thinking on a decision or plan. You'll select 2–4 analytical "lenses" to apply. The app will generate specific objections and pivot questions for each lens. You can then respond to these challenges.
                   </p>
                   <p>
                     <strong className="font-semibold">The Goal:</strong> Confirmation bias causes us to seek confirming evidence and avoid opposing views. By explicitly generating reasons why a belief might be wrong, you can significantly reduce overconfidence and build a more robust, battle-tested decision.

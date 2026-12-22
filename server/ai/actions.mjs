@@ -31,7 +31,20 @@ const synthValid=v=>keys(v,['name','formula','description','useCase','stability'
 const reasoningItem=obj({reason:str});
 const reasoningFactors=v=>Array.isArray(v)&&v.length===3&&v.every(x=>keys(x,['reason'])&&text(x.reason,450))&&new Set(v.map(x=>x.reason.trim().toLowerCase())).size===3;
 const forecastQuestion=obj({text:str,aiEstimate:num,aiReasoningType:str,aiRationale:str,aiRightRationale:arr(reasoningItem),aiWrongRationale:arr(reasoningItem),humanFactors:arr(str),aiFactors:arr(str)});
-const forecastValid=q=>keys(q,Object.keys(forecastQuestion.properties))&&text(q.text,600)&&probability(q.aiEstimate)&&text(q.aiReasoningType,100)&&text(q.aiRationale,800)&&reasoningFactors(q.aiRightRationale)&&reasoningFactors(q.aiWrongRationale)&&texts(q.humanFactors,3,3,250)&&texts(q.aiFactors,3,3,250);
+const forecastChecks={text:v=>text(v,600),aiEstimate:probability,aiReasoningType:v=>text(v,100),aiRationale:v=>text(v,800),aiRightRationale:reasoningFactors,aiWrongRationale:reasoningFactors,humanFactors:v=>texts(v,3,3,250),aiFactors:v=>texts(v,3,3,250)};
+const forecastValid=q=>keys(q,Object.keys(forecastQuestion.properties))&&Object.entries(forecastChecks).every(([k,test])=>test(q[k]));
+// Log only fixed field names and counts; never log prompts or generated text.
+const forecastDiagnostics=r=>{
+  if(!Array.isArray(r?.questions))return {questionCount:0,invalidFields:['questions']};
+  const fields=new Set();
+  if(!keys(r,['questions'])||r.questions.length!==3)fields.add('questions');
+  for(const q of r.questions){
+    if(!keys(q,Object.keys(forecastQuestion.properties)))fields.add('questionShape');
+    for(const [k,test] of Object.entries(forecastChecks))if(!test(q?.[k]))fields.add(k);
+  }
+  if(new Set(r.questions.map(q=>typeof q?.text==='string'?q.text.trim().toLowerCase():null)).size!==r.questions.length)fields.add('duplicateQuestions');
+  return {questionCount:r.questions.length,invalidFields:[...fields]};
+};
 const quizQuestion=obj({text:str,isTrue:{type:'boolean'},aiReasoning:str,difficulty:{type:'string',enum:['Easy','Medium','Hard']}});
 const decisionContext=d=>text(d.statement,1500)&&text(d.objectives,1500,0);
 const riskLevels=['Low','Medium','High'];
@@ -75,7 +88,7 @@ export const actions=Object.freeze({
   'intuition.scenarios': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
     system:prompt('Generate exactly 3 distinct fictional forecasting thought experiments in the given domain. Each question must clearly state the hypothetical setting, measurable binary outcome, and time horizon relative to the imagined start (not real dates); no claim of actual current facts, live sources or actual historical trends. AI estimate is illustrative and uncalibrated. Give three distinct short reasons supporting and three against, each under 20 words; three brief human and three brief AI perspective factors. Keep the overall rationale under 40 words. Do not estimate numerical weights for reasons.'),
-    schema:obj({questions:arr(forecastQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===3&&r.questions.every(forecastValid)&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===3,
+    schema:obj({questions:arr(forecastQuestion)}),diagnose:forecastDiagnostics,output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===3&&r.questions.every(forecastValid)&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===3,
   },
   'judgment.practice': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
