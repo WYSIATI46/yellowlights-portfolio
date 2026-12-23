@@ -93,13 +93,8 @@
       "check": true
     },
     {
-      "src": "/centaur-composer/(.*)",
-      "dest": "https://yl-app-centaur-composer.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/centaur-composer",
-      "dest": "https://yl-app-centaur-composer.vercel.app/",
+      "src": "/centaur-composer/?",
+      "dest": "/centaur-composer/index.html",
       "check": true
     },
     {

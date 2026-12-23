@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --color-warm: #f5f2ed;
+  --color-ink: #1a1a1a;
+  --color-accent: #e5e5e1;
+  
+  --font-display: "Abril Fatface", serif;
+  --font-sans: "Inter", sans-serif;
+  --font-accent: "Space Grotesk", sans-serif;
+}
+
+:root {
+  --bg-warm: #f5f2ed;
+  --text-ink: #1a1a1a;
+  --accent-gray: #e5e5e1;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: var(--bg-warm);
+  color: var(--text-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Abril Fatface', serif;
+}
+.font-accent {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-warm); 
+}
+::-webkit-scrollbar-thumb {
+  background: #d1d1cf; 
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b1b1af; 
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Brutalist/Editorial utilities */
+.border-ink {
+  border-color: var(--text-ink);
+}
+.bg-ink {
+  background-color: var(--text-ink);
+}
+.text-ink {
+  color: var(--text-ink);
+}
+.bg-warm {
+  background-color: var(--bg-warm);
+}
+

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, ArrowLeft, Activity, Brain, Clock, AlertTriangle, Info, Shield, RefreshCw } from 'lucide-react';
 import { callAI } from './aiClient';
+import { calculateProfile } from './profile.mjs';
 
 type Step = 'intro' | 'input' | 'q0' | 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'calculating' | 'result' | 'override';
 
@@ -82,60 +83,6 @@ const questions: Question[] = [
   }
 ];
 
-const calculateProfile = (answers: Record<string, number>) => {
-  if (answers.emotion === 5) {
-    return {
-      score: 100,
-      title: 'Notice emotional activation — delay until clearer',
-      description: 'High emotional loading detected. If it is safe to wait, pause and reassess when calmer. Do not delay urgent safety-critical decisions.',
-      tool: 'Emotion De-escalator',
-      warning: null
-    };
-  }
-
-  const score = (answers.reversibility || 1) + (answers.stakes || 1) + (answers.info || 1) + (answers.expertise || 1);
-  const normalized = Math.max(0, Math.min(100, ((score - 4) / 16) * 100));
-  
-  let warning = null;
-  if ((answers.time || 5) <= 2 && score > 12) {
-    warning = "Warning: You are facing a high-stakes decision with very little time. You may need to negotiate for more time, or use a rapid risk-mitigation framework.";
-  }
-
-  if (score <= 8) {
-    return {
-      score: normalized,
-      title: 'Decide now',
-      description: 'This decision is reversible, low stakes, and you have enough information. Trust your intuition and move forward.',
-      tool: 'Commitment Designer',
-      warning
-    };
-  } else if (score <= 12) {
-    return {
-      score: normalized,
-      title: 'Decide today with a structured 30-minute process',
-      description: 'Moderate stakes and reversibility. Don\'t overthink it, but don\'t shoot from the hip either. Timebox your deliberation.',
-      tool: 'Rapid Frame Shifter',
-      warning
-    };
-  } else if (score <= 16) {
-    return {
-      score: normalized,
-      title: 'Take 48 hours and use structured analysis',
-      description: 'High stakes and moderate reversibility. This requires System 2 thinking. Sleep on it and use a structured framework.',
-      tool: 'Reasoning Coach',
-      warning
-    };
-  } else {
-    return {
-      score: normalized,
-      title: 'Slow down significantly — this warrants full deliberation',
-      description: 'High stakes and low reversibility. This is a critical juncture. Gather more information, consult experts, and deliberate carefully.',
-      tool: 'Pre-Mortem Studio',
-      warning
-    };
-  }
-};
-
 const ScaleInput = ({ value, onChange, minLabel, maxLabel }: { value?: number, onChange: (v: number) => void, minLabel?: string, maxLabel?: string }) => {
   return (
     <div className="w-full space-y-4">      <div className="flex justify-between w-full gap-2">
@@ -174,8 +121,8 @@ const SpeedGauge = ({ score }: { score: number }) => {
         ></motion.div>
       </div>
       <div className="flex justify-between mt-4 text-xs font-accent uppercase tracking-widest text-text-ink/60">
-        <span>Fast (System 1)</span>
-        <span>Slow (System 2)</span>
+        <span>Less review</span>
+        <span>More review</span>
       </div>
     </div>
   );
@@ -189,14 +136,18 @@ export default function App() {
   const [overrideReason, setOverrideReason] = useState('');
   const [profile, setProfile] = useState<any>(null);
   const [profileSource,setProfileSource] = useState('local');
+  const [aiReview, setAIReview] = useState('');
+  const [loggedOverride, setLoggedOverride] = useState('');
 
   const fetchProfile = async () => {
     setStep('calculating');
+    setProfile(calculateProfile(answers));
+    setAIReview('');
     try {
       const payload = {decision, answers:Object.fromEntries(questions.map(q=>[q.id,answers[q.id]])), contexts:Object.fromEntries(questions.map(q=>[q.id,contexts[q.id]||'']))};
       const result=await callAI<{score:number;title:string;description:string;tool:string;warning:string}>('decision-speed.profile',payload);
       if (!Number.isFinite(result.score)||result.score<0||result.score>100||typeof result.title!=='string'||typeof result.description!=='string'||typeof result.tool!=='string') throw new Error('Invalid profile');
-      setProfile({...result,warning:result.warning||null});
+      setAIReview([result.description,result.warning].filter(Boolean).join('\n\n'));
       setProfileSource('ai');
     } catch { setProfile(calculateProfile(answers)); setProfileSource('fallback'); }
     finally { setStep('result'); }
@@ -259,6 +210,7 @@ export default function App() {
             <p className="font-sans text-text-ink/70 mb-8">Briefly describe the choice you need to make.</p>
             <textarea 
               value={decision}
+              maxLength={2000}
               onChange={(e) => setDecision(e.target.value)}
               placeholder="e.g., Should I accept the new job offer in Chicago or stay in my current role?"
               className="w-full h-40 bg-bg-warm border border-accent-gray rounded-2xl p-6 font-sans text-lg focus:outline-none focus:border-text-ink resize-none mb-8"
@@ -310,7 +262,7 @@ export default function App() {
             <div className="font-accent text-sm tracking-widest uppercase text-text-ink/60 mb-8">
               Decision Profile
             </div>
-            <p className="text-sm text-text-ink/70 mb-4">{profileSource === 'ai' ? 'AI-assisted profile (illustrative, not a validated assessment).' : profileSource === 'fallback' ? 'AI unavailable. This is the built-in scoring heuristic.' : 'Built-in scoring heuristic (no AI).'}</p>
+            <p className="text-sm text-text-ink/70 mb-4">{profileSource === 'ai' ? 'Built-in deliberation rubric with optional AI context review. Illustrative, not a validated assessment.' : profileSource === 'fallback' ? 'AI review unavailable. The built-in rubric still works. Illustrative, not validated.' : 'Built-in deliberation rubric (no AI). Illustrative, not validated.'}</p>
             
             <h2 className="font-display text-4xl mb-6 text-balance">{profile.title}</h2>
             
@@ -328,15 +280,14 @@ export default function App() {
               )}
               <div className="border-t border-accent-gray pt-6">
                 <div className="font-accent text-xs tracking-widest uppercase text-text-ink/60 mb-3">
-                  Recommended Tool
+                  Suggested technique
                 </div>
-                <button className="w-full bg-white border border-accent-gray p-4 rounded-xl flex items-center justify-between hover:border-text-ink transition-colors group">
-                  <span className="font-accent text-lg">{profile.tool}</span>
-                  <ArrowRight size={20} className="text-text-ink/40 group-hover:text-text-ink transition-colors" />
-                </button>
+                <p className="font-accent text-lg">{profile.tool}</p>
               </div>
             </div>
 
+            {aiReview && <section className="border border-accent-gray rounded-2xl p-6 mb-6"><h3 className="font-display text-2xl mb-3">AI context review</h3><p className="text-sm text-text-ink/60 mb-3">Suggestions to examine, not a reassessment of the rubric or verified advice.</p><p className="whitespace-pre-line leading-relaxed">{aiReview}</p></section>}
+            {loggedOverride && <section className="border border-accent-gray rounded-2xl p-5 mb-6"><h3 className="font-medium">Your reason for overriding</h3><p className="mt-2 whitespace-pre-line">{loggedOverride}</p><p className="text-xs opacity-60 mt-2">Recorded for this session only.</p></section>}
             <div className="flex flex-col sm:flex-row gap-4 justify-between items-center pt-4">
               <button 
                 onClick={() => setStep('override')}
@@ -351,6 +302,10 @@ export default function App() {
                   setContexts({});
                   setDecision('');
                   setProfile(null);
+                  setOverrideReason('');
+                  setLoggedOverride('');
+                  setAIReview('');
+                  setProfileSource('local');
                 }}
                 className="font-accent px-6 py-3 rounded-full border border-accent-gray hover:bg-bg-warm transition-colors"
               >
@@ -389,7 +344,7 @@ export default function App() {
               <button 
                 disabled={!overrideReason.trim()}
                 onClick={() => {
-                  alert("Awareness logged. Proceed with your chosen speed.");
+                  setLoggedOverride(overrideReason.trim());
                   setStep('result');
                 }}
                 className="bg-text-ink text-bg-warm font-accent px-8 py-4 rounded-full disabled:opacity-50 transition-opacity flex items-center gap-2"
@@ -460,13 +415,14 @@ export default function App() {
                 </label>
                 <textarea
                   value={contexts[q.id] || ''}
+                  maxLength={850}
                   onChange={(e) => handleContext(q.id, e.target.value)}
                   placeholder="Any specific details about this dimension?"
                   className="w-full h-24 bg-bg-warm border border-accent-gray rounded-xl p-4 font-sans text-base focus:outline-none focus:border-text-ink resize-none"
                 />
               </div>
 
-              {currentQIndex === questions.length - 1 && <div className="mt-6 space-y-2"><p className="text-sm text-text-ink/70">AI analysis sends your decision, ratings, and context to our AI provider. Avoid confidential or identifying information.</p><button type="button" disabled={!answers[q.id]} onClick={()=>{setProfile(calculateProfile(answers));setProfileSource('local');setStep('result');}} className="underline text-sm disabled:opacity-50">Use built-in scoring instead</button></div>}
+              {currentQIndex === questions.length - 1 && <div className="mt-6 space-y-2"><p className="text-sm text-text-ink/70">AI analysis sends your decision, ratings, and context to our AI provider. Avoid confidential or identifying information.</p><button type="button" disabled={!answers[q.id]} onClick={()=>{setProfile(calculateProfile(answers));setAIReview('');setProfileSource('local');setStep('result');}} className="underline text-sm disabled:opacity-50">Use built-in scoring instead</button></div>}
               <div className="flex justify-between mt-12">
                 <button 
                   onClick={() => setStep(currentQIndex === 0 ? 'input' : `q${currentQIndex - 1}` as Step)} 
@@ -509,4 +465,5 @@ export default function App() {
     </div>
   );
 }
+
 
