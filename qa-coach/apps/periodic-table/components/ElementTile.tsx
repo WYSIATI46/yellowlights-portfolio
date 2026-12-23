@@ -25,23 +25,22 @@ const ElementTile: React.FC<ElementTileProps> = ({ element, isSelected, isRelate
       aria-disabled={selectionFull && !isSelected}
       onFocus={() => onHover(element)}
       onBlur={() => onHover(null)}
-      layoutId={`element-${element.symbol}`}
       whileHover={{ scale: 1.02, zIndex: 20, y: -4 }}
       whileTap={{ scale: 0.98 }}
       onClick={() => {if (!selectionFull || isSelected) onToggle(element);}}
       onMouseEnter={() => onHover(element)}
       onMouseLeave={() => onHover(null)}
       className={clsx(
-        "relative w-full aspect-[4/4.5] cursor-pointer transition-all duration-500",
+        "relative w-full aspect-[4/4.5] cursor-pointer transition-colors duration-200",
         "bg-white rounded-2xl overflow-hidden border",
         // Selection State
         isSelected 
-            ? `border-black ring-1 ring-black shadow-2xl z-10` 
+            ? `border-black ring-2 ring-black shadow-md z-10` 
             : isRelated
                 ? `border-black/40 ring-1 ring-black/20 scale-[1.02] shadow-xl`
                 : "border-black/5",
         // Dimming State
-        isDimmed && !isSelected && !isRelated ? "opacity-20 grayscale scale-95" : "opacity-100",
+        isDimmed && !isSelected && !isRelated ? "opacity-45 grayscale scale-95" : "opacity-100",
         // Shadow
         !isDimmed ? "shadow-sm hover:shadow-2xl" : "shadow-none"
       )}
@@ -66,7 +65,7 @@ const ElementTile: React.FC<ElementTileProps> = ({ element, isSelected, isRelate
 
         {/* Footer: Name */}
         <div className="text-center w-full">
-             <span className="text-[9px] uppercase tracking-[0.1em] text-black/40 font-accent font-bold block truncate w-full">
+             <span className="text-[9px] uppercase tracking-[0.1em] text-black/70 font-accent font-bold block truncate w-full">
                 {element.name}
              </span>
         </div>

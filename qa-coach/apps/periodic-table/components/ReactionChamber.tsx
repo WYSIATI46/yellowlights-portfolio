@@ -398,8 +398,8 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                {selectedElements.length > 0 ? (
                                    <div className="flex flex-col items-center gap-12 w-full z-10">
                                        <div className="flex gap-6 justify-center flex-wrap">
-                                          {selectedElements.map((el, idx) => (
-                                              <motion.div layoutId={`element-${el.symbol}`} key={idx} className="w-20 h-20 rounded-3xl border border-black/5 flex flex-col items-center justify-center relative shadow-xl bg-white">
+                                          {selectedElements.map((el) => (
+                                              <motion.div key={el.symbol} className="w-20 h-20 rounded-3xl border border-black/5 flex flex-col items-center justify-center relative shadow-xl bg-white">
                                                   <span className="text-2xl font-display text-black">{el.symbol}</span>
                                                   <div className="absolute -top-2 -right-2 w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-accent font-bold text-white bg-black">{el.atomicNumber}</div>
                                               </motion.div>
@@ -441,12 +441,12 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                   <div className="px-8 py-6 border-t border-black/5 bg-[#f5f2ed]/30 flex justify-between items-center z-20">
                       <div className="flex items-center gap-4">
                           <div className="flex items-center gap-2 pr-4 border-r border-black/5">
-                             <button aria-label="Undo selection" disabled={!canUndo} onClick={onUndo} className="p-2 text-black/20 hover:text-black disabled:opacity-10 transition-colors"><Undo2 size={16} /></button>
-                             <button aria-label="Redo selection" disabled={!canRedo} onClick={onRedo} className="p-2 text-black/20 hover:text-black disabled:opacity-10 transition-colors"><Redo2 size={16} /></button>
+                             <button aria-label="Undo selection" disabled={!canUndo} onClick={onUndo} className="p-2 text-black/60 hover:text-black disabled:opacity-25 transition-colors"><Undo2 size={16} /></button>
+                             <button aria-label="Redo selection" disabled={!canRedo} onClick={onRedo} className="p-2 text-black/60 hover:text-black disabled:opacity-25 transition-colors"><Redo2 size={16} /></button>
                           </div>
-                          <button disabled={selectedElements.length === 0} onClick={onClear} className="text-[10px] font-accent font-bold uppercase tracking-widest text-black/30 hover:text-black disabled:opacity-10 transition-colors">Reset</button>
+                          <button disabled={selectedElements.length === 0} onClick={onClear} className="text-[10px] font-accent font-bold uppercase tracking-widest text-black/60 hover:text-black disabled:opacity-25 transition-colors">Reset</button>
                       </div>
-                      <span className="text-[10px] font-accent font-bold tracking-widest text-black/20 uppercase">Load: {selectedElements.length}/4</span>
+                      <span className="text-[10px] font-accent font-bold tracking-widest text-black/60 uppercase">Load: {selectedElements.length}/4</span>
                   </div>
                )}
              </>

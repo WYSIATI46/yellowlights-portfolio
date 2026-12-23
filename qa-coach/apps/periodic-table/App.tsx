@@ -161,12 +161,12 @@ const App: React.FC = () => {
             </div>
 
             {/* Table Container */}
-            <div className="bg-white/40 backdrop-blur-sm p-8 rounded-[40px] border border-black/5 shadow-2xl shadow-black/5 overflow-x-auto relative group">
+            <div className="bg-white/40 backdrop-blur-sm p-4 sm:p-6 rounded-[40px] border border-black/5 shadow-2xl shadow-black/5 overflow-x-auto relative group">
               <div className="absolute top-8 right-8 text-8xl font-display opacity-[0.03] select-none pointer-events-none">02</div>
               
-              <div className="min-w-[800px] relative z-10">
+              <div className="min-w-[640px] relative z-10">
                 {/* Headers */}
-                <div className="grid grid-cols-[100px_repeat(4,1fr)] gap-4 mb-8">
+                <div className="grid grid-cols-[76px_repeat(4,minmax(0,1fr))] gap-3 mb-8">
                     <div></div>
                     {groups.map((g, i) => (
                         <div key={g} className="text-left border-l border-black/10 pl-4">
@@ -179,7 +179,7 @@ const App: React.FC = () => {
                 {/* Rows */}
                 <div className="space-y-4">
                     {periods.map((period) => (
-                        <div key={period.id} className="grid grid-cols-[100px_repeat(4,1fr)] gap-4">
+                        <div key={period.id} className="grid grid-cols-[76px_repeat(4,minmax(0,1fr))] gap-3">
                              {/* Row Header */}
                              <div className="flex flex-col justify-center items-start pr-4">
                                  <span className="text-4xl font-display opacity-10 leading-none">{period.id.toString().padStart(2, '0')}</span>
