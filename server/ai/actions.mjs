@@ -98,9 +98,9 @@ export const actions=Object.freeze({
     schema:obj({questions:arr(quizQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===10&&r.questions.every((q,i)=>keys(q,['text','isTrue','aiReasoning','difficulty'])&&text(q.text,350)&&typeof q.isTrue==='boolean'&&text(q.aiReasoning,500)&&['Easy','Medium','Hard'].includes(q.difficulty))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===10,
   },
   'judgment.lesson': {
-    maxTokens:500, validate:d=>keys(d,['records'])&&Array.isArray(d.records)&&d.records.length>=1&&d.records.length<=30&&d.records.every(r=>keys(r,['domain','confidence','actual'])&&text(r.domain,160)&&probability(r.confidence)&&typeof r.actual==='boolean'),
-    system:prompt('Offer a calibration practice lesson in at most 90 words based only on the supplied scored records, where confidence is probability of a true statement. Flag small samples, never infer a stable trait, separate calibration from discrimination, and give one concrete practice suggestion.'),
-    schema:obj({lesson:str}),output:r=>keys(r,['lesson'])&&text(r.lesson,1200),
+    maxTokens:500, validate:d=>keys(d,['domain','focus'])&&text(d.domain,160)&&['confidence_variation','evidence_calibration'].includes(d.focus),
+    system:prompt('Give one concise, actionable prospective calibration practice exercise in the supplied topic and focus. Confidence means probability of a statement being true. For confidence_variation, practice distinguishing stronger and weaker evidence; for evidence_calibration, practice comparing predicted probabilities with independently verified outcomes. Use at most 65 words. You have no session data: do not describe, diagnose, infer, or report any observed performance, counts, percentages, scores, or hit rates. Do not include numbers, numerical targets, or invented empirical facts. Provide instructions for a future exercise only.'),
+    schema:obj({lesson:str}),output:r=>keys(r,['lesson'])&&text(r.lesson,750)&&!/[\d%]/.test(r.lesson),
   },
   'protocol.alternatives': {
     maxTokens:550, validate:d=>keys(d,['statement','objectives','alternatives'])&&decisionContext(d)&&Array.isArray(d.alternatives)&&d.alternatives.length<=12&&d.alternatives.every(x=>text(x,300)),

@@ -7,4 +7,4 @@ test('strong negative peak is not overlooked; ties use earliest signed rating',(
 test('reject invalid timeline ratings and insufficient moments',()=>{for(const a of [[],[1],[0,NaN],[12,0]])assert.throws(()=>score(a));});
 
 import {actions} from '../server/ai/actions.mjs';
-test('lesson and narrative leave bounded output headroom',()=>{assert.equal(actions['judgment.lesson'].maxTokens,500);assert.equal(actions['experience.narrative'].maxTokens,450);assert.match(actions['judgment.lesson'].system,/90 words/);});
+test('lesson and narrative leave bounded output headroom',()=>{assert.equal(actions['judgment.lesson'].maxTokens,500);assert.equal(actions['experience.narrative'].maxTokens,450);assert.match(actions['judgment.lesson'].system,/65 words/);});

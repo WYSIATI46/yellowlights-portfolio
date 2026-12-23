@@ -36,7 +36,7 @@ const cases=[
  ['ptce.roleplay',{archetype:synth,history:[{role:'user',content:'What would change your mind?'}]},{reply:'Perhaps a better alternative.'},{reply:''}],
  ['intuition.scenarios',{domain:'Product development'},{questions:forecasts},{questions:[{...forecasts[0],aiRightRationale:[{reason:'Invalid',weight:50}]}]}],
  ['judgment.practice',{domain:'Science'},{questions:quiz},{questions:quiz.slice(0,9)}],
- ['judgment.lesson',{records:[{domain:'Arithmetic',confidence:50,actual:true}]},{lesson:'One result does not establish calibration.'},{lesson:''}],
+ ['judgment.lesson',{domain:'Arithmetic',focus:'confidence_variation'},{lesson:'Try assigning different probabilities based on the strength of your evidence, then verify the answers.'},{lesson:''}],
  ['protocol.alternatives',{statement:'Choose a tool',objectives:'Cost',alternatives:['Buy']},{suggestions:['Lease','Build','Pilot'],rationale:'Different approaches'},{suggestions:['Buy','Build','Pilot'],rationale:'Duplicate'}],
  ['protocol.scoring-insight',{statement:'Choose a tool',topChoice:'Pilot'},{insight:'Review the assumptions.'},{insight:''}],
  ['protocol.risks',{statement:'Choose a tool',topChoice:'Pilot'},{risks},{risks:[{...risks[0],likelihood:'Certain'}]}],
@@ -106,3 +106,14 @@ test('speed constraint diagnostics report schema issue without recording generat
 
 
 test('PTCE requires two to four distinct elements and rejects fabricated stability scores',()=>{const spec=actions['ptce.synthesize'];assert.equal(spec.validate({symbols:['La']}),false);assert.equal(spec.validate({symbols:['La','Sc','Cb','Sp','Ig']}),false);assert.equal(spec.output(synth,{symbols:['Sc','La']}),true);assert.equal(spec.output({...synth,stability:42},{symbols:['Sc','La']}),false);});
+
+
+test('Judgment coaching receives only topic and practice focus, not quantitative session data',()=>{
+ const action=actions['judgment.lesson'];
+ assert.equal(action.validate({domain:'Arithmetic',focus:'confidence_variation'}),true);
+ assert.equal(action.validate({domain:'Arithmetic',focus:'evidence_calibration'}),true);
+ assert.equal(action.validate({domain:'Arithmetic',focus:'invalid'}),false);
+ assert.equal(action.validate({records:[{domain:'Arithmetic',confidence:50,actual:true}]}),false);
+ assert.equal(action.output({lesson:'Use independent sources to check your estimates.'}),true);
+ assert.equal(action.output({lesson:'Your true-outcome frequency was 70%.'}),false);
+});

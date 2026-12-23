@@ -1,0 +1,1 @@
+export function summarizeCalibration(records: readonly {actual:boolean; confidence:number}[]): {count:number;trueCount:number;trueFrequency:number;meanConfidence:number;identicalConfidence:boolean}|null;

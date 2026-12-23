@@ -5,6 +5,7 @@ import { ArrowRight, Brain, Target, Activity, RefreshCw, ChevronRight } from 'lu
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { callAI } from './aiClient';
+import { summarizeCalibration } from './calibrationSummary.mjs';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -124,7 +125,8 @@ export default function App() {
     if(!records.length)return;
     setIsGeneratingLesson(true);setMicroLesson(null);
     try{
-      const r=await callAI<{lesson:string}>('judgment.lesson',{records:records.slice(-30).map(({domain,confidence,actual})=>({domain,confidence,actual}))});
+      const focus=records.every(r=>r.confidence===records[0].confidence)?'confidence_variation':'evidence_calibration';
+      const r=await callAI<{lesson:string}>('judgment.lesson',{domain:records[records.length-1].domain,focus});
       setMicroLesson(r.lesson);
     }catch(err){setMicroLesson(err instanceof Error?err.message:'AI lesson unavailable. Your score is retained.');}
     finally{setIsGeneratingLesson(false);}
@@ -141,6 +143,8 @@ export default function App() {
     if (history.length === 0) return 0;
     return history.reduce((sum, ans) => sum + ans.brierScore, 0) / history.length;
   }, [history]);
+
+  const summary = useMemo(() => summarizeCalibration(history), [history]);
 
   const calibrationData = useMemo(() => {
     if (history.length === 0) return [];
@@ -237,19 +241,23 @@ export default function App() {
                   <div className="col-span-1 md:col-span-3 bg-white/80 backdrop-blur-sm p-8 rounded-3xl border border-black/5 shadow-sm">
                     <div className="flex items-center gap-2 mb-4">
                       <Brain className="w-6 h-6 opacity-50" />
-                      <h3 className="font-display text-2xl">Targeted Micro-Lesson</h3>
+                      <h3 className="font-display text-2xl">Practice feedback</h3>
                     </div>
+                    {summary && <div className="mb-4 text-sm leading-relaxed text-black/75">
+                      <p><strong>Resolved statements:</strong> {summary.count} · <strong>True outcomes:</strong> {summary.trueCount} of {summary.count} ({summary.trueFrequency.toFixed(1)}%) · <strong>Mean stated probability:</strong> {summary.meanConfidence.toFixed(1)}%</p>
+                      <p className="mt-2">These are descriptive statistics, not a diagnosis. Small samples are noisy. {summary.identicalConfidence?'With identical probabilities, these records cannot assess whether you discriminate between true and false statements. Practice varying probabilities according to the evidence.':'Compare the observed true frequency for each probability range with the mean probability in that range. Use more independently resolved questions.'}</p>
+                    </div>}
                     {isGeneratingLesson ? (
                       <div className="flex items-center gap-3 opacity-50 py-2">
                         <RefreshCw className="w-5 h-5 animate-spin" />
-                        <p className="font-sans text-sm">Analyzing your patterns...</p>
+                        <p className="font-sans text-sm">Preparing a practice exercise...</p>
                       </div>
                     ) : (
                       <p className="font-sans text-lg leading-relaxed text-black/80">
-                        {microLesson || "Request an optional AI lesson based on your scored outcomes."}
+                        {microLesson || "Request an optional AI coaching exercise tailored to your topic and practice focus."}
                       </p>
                     )}
-                    <button onClick={()=>generateMicroLesson(history)} disabled={isGeneratingLesson} className="underline text-sm mt-3 disabled:opacity-50">Generate AI lesson (sends topic and scored outcome only)</button>
+                    <button onClick={()=>generateMicroLesson(history)} disabled={isGeneratingLesson} className="underline text-sm mt-3 disabled:opacity-50">Generate AI practice exercise (sends topic and practice focus only)</button>
                   </div>
                 )}
 
