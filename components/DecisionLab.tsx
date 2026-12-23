@@ -1,5 +1,7 @@
 import React, { useState, useReducer, useRef, useEffect, useMemo, useCallback } from 'react';
 import { aiService } from '../services/aiService';
+import ReactMarkdown from 'react-markdown';
+import { formatWeightedScore, sameScore, weightedScore, parseOutcome as parseNum, rangePosition as rangeBarPosition, simulateTriangular as monteCarlo } from './decisionProtocolMath.mjs';
 import { DecisionState, Alternative, Criterion, Risk, SimulationResult } from '../types';
 import {
   Zap,
@@ -84,59 +86,10 @@ function calculateRankings(
   criteria: Criterion[],
   scores: Record<string, Record<string, number>>
 ): (Alternative & { score: number })[] {
-  try {
-    if (!alternatives?.length || !criteria?.length) return [];
-    const totalW = criteria.reduce((s, c) => s + (c.weight || 0), 0);
-    if (totalW === 0) return [];
-    return alternatives
-      .map((alt) => {
-        const ws = criteria.reduce((s, cr) => {
-          return s + (cr.weight || 0) * (scores?.[alt.id]?.[cr.id] ?? 5);
-        }, 0);
-        return { ...alt, score: ws / totalW };
-      })
-      .sort((a, b) => b.score - a.score);
-  } catch (e) {
-    console.error('Ranking error:', e);
-    return [];
-  }
-}
-
-function monteCarlo(
-  min: number,
-  mode: number,
-  max: number,
-  n = 10000
-): SimulationResult {
-  try {
-    if (typeof min !== 'number' || typeof mode !== 'number' || typeof max !== 'number')
-      return { mean: 0, median: 0, p10: 0, p90: 0, probLoss: 0 };
-    if (min >= max) return { mean: mode, median: mode, p10: min, p90: max, probLoss: min < 0 ? 1 : 0 };
-    if (mode < min) mode = min;
-    if (mode > max) mode = max;
-    const res: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const u = Math.random();
-      const F = (mode - min) / (max - min);
-      let s: number;
-      if (u < F) {
-        s = min + Math.sqrt(Math.max(0, u * (max - min) * (mode - min)));
-      } else {
-        s = max - Math.sqrt(Math.max(0, (1 - u) * (max - min) * (max - mode)));
-      }
-      res.push(s);
-    }
-    res.sort((a, b) => a - b);
-    const mean = res.reduce((acc, v) => acc + v, 0) / n;
-    const median = res[Math.floor(n / 2)];
-    const p10 = res[Math.floor(n * 0.1)];
-    const p90 = res[Math.floor(n * 0.9)];
-    const probLoss = res.filter((v) => v < 0).length / n;
-    return { mean, median, p10, p90, probLoss };
-  } catch (e) {
-    console.error('Monte Carlo error:', e);
-    return { mean: 0, median: 0, p10: 0, p90: 0, probLoss: 0 };
-  }
+  if (!alternatives?.length || !criteria?.length) return [];
+  return alternatives.map(alt => ({ ...alt, score: weightedScore(criteria, scores?.[alt.id]) }))
+    .filter(alt => Number.isFinite(alt.score))
+    .sort((a, b) => b.score - a.score);
 }
 
 function classifyRisk(desc: string): Risk['theme'] {
@@ -173,10 +126,10 @@ function detectScoringPatterns(
     for (const crit of criteria) {
       const otherCriteria = criteria.filter((c) => c.id !== crit.id);
       const altRankings = calculateRankings(alternatives, otherCriteria, scores);
-      if (altRankings.length >= 2 && altRankings[0].id !== rankings[0].id) {
+      if (crit.weight > 0 && altRankings.length >= 2 && !sameScore(rankings[0].score, rankings[1].score) && !sameScore(altRankings[0].score, altRankings[1].score) && altRankings[0].id !== rankings[0].id) {
         insights.push({
           type: 'dominant',
-          message: `"${crit.name}" is driving most of the difference \u2014 without it, ${altRankings[0].name} would be #1 instead. Is that weighting intentional?`,
+          message: `"${crit.name}" can change the ranking: without it, ${altRankings[0].name} would be #1 instead. Is that weighting intentional?`,
         });
         break;
       }
@@ -203,18 +156,6 @@ function detectScoringPatterns(
   }
 
   return insights;
-}
-
-function parseNum(s: string): number {
-  if (!s) return NaN;
-  const cleaned = s.replace(/[$,\s]/g, '').toLowerCase();
-  let multiplier = 1;
-  let numStr = cleaned;
-  if (cleaned.endsWith('m')) { multiplier = 1e6; numStr = cleaned.slice(0, -1); }
-  else if (cleaned.endsWith('k')) { multiplier = 1e3; numStr = cleaned.slice(0, -1); }
-  else if (cleaned.endsWith('b')) { multiplier = 1e9; numStr = cleaned.slice(0, -1); }
-  const val = parseFloat(numStr);
-  return isNaN(val) ? NaN : val * multiplier;
 }
 
 // ══════════════════════════════════════
@@ -600,7 +541,7 @@ function CriteriaStage({
       4: [35, 25, 25, 15],
       5: [35, 25, 20, 15, 5],
     };
-    return presets[count] || Array(count).fill(Math.round(100 / count));
+    return presets[count] || Array.from({ length: count }, (_, i) => Math.floor(100 / count) + (i < 100 % count ? 1 : 0));
   };
 
   const weightSum = manualWeights ? manualWeights.reduce((s, w) => s + w, 0) : 0;
@@ -634,10 +575,10 @@ function CriteriaStage({
   };
 
   const confirmWeights = () => {
-    if (!ranked || !manualWeights) return;
+    if (!ranked || !manualWeights || !weightsValid) return;
     const weighted: Criterion[] = ranked.map((c, i) => ({
       ...c,
-      weight: (manualWeights[i] || 5) / 100,
+      weight: (manualWeights[i] ?? 0) / 100,
     }));
     dispatch({ type: 'SET', key: 'criteria', value: weighted });
     onComplete();
@@ -742,7 +683,7 @@ function CriteriaStage({
                     value={manualWeights[i]}
                     onChange={(e) => {
                       const next = [...manualWeights];
-                      next[i] = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                      next[i] = Math.round(Math.max(0, Math.min(100, Number(e.target.value) || 0)));
                       setManualWeights(next);
                     }}
                     className="w-16 text-center mono font-bold p-2 rounded-lg border border-black/10 outline-none focus:ring-1 ring-yellow-500"
@@ -835,6 +776,7 @@ function ScoringStage({
     return s;
   });
   const [showResults, setShowResults] = useState(false);
+  const [tiedChoiceId, setTiedChoiceId] = useState<string | null>(null);
   const [aiInsight, setAiInsight] = useState<string | null>(null);
   const [aiInsightLoading, setAiInsightLoading] = useState(false);
   const [aiInsightError, setAiInsightError] = useState('');
@@ -843,13 +785,16 @@ function ScoringStage({
     () => calculateRankings(alternatives, criteria, localScores),
     [alternatives, criteria, localScores]
   );
+  const leaders = rankings.filter(r => sameScore(r.score, rankings[0].score));
+  const hasTie = leaders.length > 1;
+  const chosenLeader = hasTie ? leaders.find(r => r.id === tiedChoiceId) : leaders[0];
   const insights = useMemo(
     () => detectScoringPatterns(rankings, alternatives, criteria, localScores),
     [rankings, alternatives, criteria, localScores]
   );
 
   const fetchAiInsight = useCallback(async () => {
-    if (rankings.length < 2) return;
+    if (rankings.length < 2 || hasTie) return;
     setAiInsightLoading(true);
     setAiInsightError('');
     try {
@@ -860,11 +805,12 @@ function ScoringStage({
     } finally {
       setAiInsightLoading(false);
     }
-  }, [rankings, decision, localScores]);
+  }, [rankings, decision, localScores, hasTie]);
 
 
   const handleContinue = () => {
-    const topAlt = rankings[0];
+    const topAlt = chosenLeader;
+    if (!topAlt) return;
     dispatch({ type: 'SET', key: 'scores', value: localScores });
     dispatch({
       type: 'SET',
@@ -896,10 +842,10 @@ function ScoringStage({
               {rankings.map((r, idx) => (
                 <tr
                   key={r.id}
-                  className={`border-t border-black/5 ${idx === 0 ? 'bg-yellow-500/5' : ''}`}
+                  className={`border-t border-black/5 ${sameScore(r.score, rankings[0].score) ? 'bg-yellow-500/5' : ''}`}
                 >
                   <td className="p-4 font-black serif italic text-lg">
-                    {idx === 0 && <span className="mr-2">&#127942;</span>}
+                    {sameScore(r.score, rankings[0].score) && <span className="mr-2" aria-label={hasTie ? 'Joint highest score' : 'Highest score'}>✓</span>}
                     {r.name}
                   </td>
                   {criteria.map((c) => (
@@ -909,18 +855,10 @@ function ScoringStage({
                   ))}
                   <td
                     className={`p-4 text-center mono font-black text-lg ${
-                      idx === 0 ? 'text-yellow-600' : ''
+                      sameScore(r.score, rankings[0].score) ? 'text-yellow-600' : ''
                     }`}
                   >
-                    {r.score.toFixed(1)}
-                    <span className={`ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      r.score >= 8 ? 'bg-green-100 text-green-700' :
-                      r.score >= 6 ? 'bg-yellow-100 text-yellow-700' :
-                      r.score >= 4 ? 'bg-orange-100 text-orange-700' :
-                      'bg-red-100 text-red-700'
-                    }`}>
-                      {r.score >= 8 ? 'Strong' : r.score >= 6 ? 'Moderate' : r.score >= 4 ? 'Weak' : 'Poor'}
-                    </span>
+                    {formatWeightedScore(r.score)}
                   </td>
                 </tr>
               ))}
@@ -928,8 +866,20 @@ function ScoringStage({
           </table>
         </div>
 
+        <p className="text-sm text-zinc-500">Weighted scores reflect your priorities and ratings, not measured confidence or probability of success.</p>
+        {hasTie && (
+          <div className="p-5 rounded-xl border border-black/10 space-y-3">
+            <p className="font-bold">The highest scores are tied. Which option should the uncertainty and risk analysis focus on?</p>
+            {leaders.map(leader => (
+              <label key={leader.id} className="flex items-center gap-3">
+                <input type="radio" name="tied-option" checked={tiedChoiceId === leader.id} onChange={() => setTiedChoiceId(leader.id)} />
+                <span>{leader.name}</span>
+              </label>
+            ))}
+          </div>
+        )}
         {/* AI Insight */}
-        {!aiInsight && !aiInsightLoading && rankings.length >= 2 && (
+        {!aiInsight && !aiInsightLoading && rankings.length >= 2 && !hasTie && (
           <div className="p-4 border border-black/10 rounded-xl">
             <p className="text-sm text-zinc-500 mb-2">Optional: send the decision and top-ranked option to our AI provider. Avoid confidential or identifying details.</p>
             {aiInsightError && <p role="alert" className="text-sm text-red-600">{aiInsightError}</p>}
@@ -970,7 +920,7 @@ function ScoringStage({
         <div className="pt-8 border-t border-black/5 flex justify-between">
           <button
             onClick={() => {
-              setShowResults(false); setAiInsight(null); setAiInsightError('');
+              setShowResults(false); setTiedChoiceId(null); setAiInsight(null); setAiInsightError('');
               setAiInsight(null);
             }}
             className="px-10 py-5 border border-black/10 rounded-2xl font-black uppercase text-[10px] tracking-widest text-zinc-400 hover:bg-black hover:text-white transition-all"
@@ -979,7 +929,8 @@ function ScoringStage({
           </button>
           <button
             onClick={handleContinue}
-            className="px-12 py-5 bg-black text-white rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-yellow-500 hover:text-black transition-all flex items-center gap-4"
+            disabled={!chosenLeader}
+            className="px-12 py-5 bg-black text-white rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-yellow-500 hover:text-black transition-all flex items-center gap-4 disabled:opacity-30"
           >
             Uncertainty Analysis <ArrowRight size={14} />
           </button>
@@ -1094,8 +1045,8 @@ function UncertaintyStage({
     const mv = parseNum(mostLikely);
     const wv = parseNum(worstCase);
 
-    if (isNaN(bv) || isNaN(mv) || isNaN(wv)) {
-      setValidationError('Please enter valid numbers. Use formats like $2M, $500K, -$100K.');
+    if (![bv, mv, wv].every(v => Number.isFinite(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER)) {
+      setValidationError('Please enter valid dollar amounts (for example, $2M, $500K, -$100K) within the supported numerical range.');
       return;
     }
     if (bv <= wv) {
@@ -1122,19 +1073,14 @@ function UncertaintyStage({
     }, 150);
   };
 
-  const rangeBarPosition = (value: number, rangeMin: number, rangeMax: number) => {
-    const span = rangeMax - rangeMin;
-    if (span === 0) return 50;
-    return Math.min(100, Math.max(0, ((value - rangeMin) / span) * 100));
-  };
 
   return (
     <div className="space-y-12">
       <div className="p-8 bg-white/50 rounded-[2rem] flex flex-col items-center text-center border border-black/5">
         <Brain className="text-yellow-600 mb-6" size={48} />
-        <h3 className="serif text-3xl font-black italic mb-4 text-black">Monte Carlo Forecast</h3>
+        <h3 className="serif text-3xl font-black italic mb-4 text-black">Monte Carlo Simulation</h3>
         <p className="text-zinc-500 text-xs max-w-md mb-6 leading-relaxed">
-          Monte Carlo simulation runs 10,000 random scenarios between your worst and best case estimates to map the realistic distribution of outcomes — so you see a probability range, not just a single guess.
+          Simulate 10,000 outcomes using a triangular distribution defined by your worst, most likely, and best case estimates. This illustrates uncertainty under your assumptions, not a validated forecast.
         </p>
         <p className="text-zinc-500 text-sm max-w-md mb-12">
           Enter your outcome estimates for <span className="text-black font-bold">{topName}</span> below.
@@ -1193,7 +1139,7 @@ function UncertaintyStage({
               disabled={!bestCase.trim() || !mostLikely.trim() || !worstCase.trim()}
               className="mt-16 px-12 py-6 bg-yellow-500 text-black rounded-2xl font-black uppercase text-xs tracking-[0.3em] hover:scale-105 transition-all disabled:opacity-30"
             >
-              Generate Neural Simulation
+              Run Monte Carlo Simulation
             </button>
           </>
         )}
@@ -1207,6 +1153,7 @@ function UncertaintyStage({
 
         {mcResult && !isComputing && (
           <div className="w-full max-w-2xl text-left mt-8">
+            <p className="text-sm text-zinc-500 mb-4">Assumed worst: {fmt(parseNum(worstCase))} · Most likely: {fmt(parseNum(mostLikely))} · Best: {fmt(parseNum(bestCase))}</p>
             {/* Visual range bar */}
             <div className="mb-6">
               <div className="relative h-12 rounded-lg overflow-hidden bg-black/10">
@@ -1244,21 +1191,21 @@ function UncertaintyStage({
                 <div className="mono font-bold text-black">{fmt(mcResult.median)}</div>
               </div>
               <div className="bg-black/5 p-4 rounded-xl">
-                <div className="mono text-[9px] uppercase text-zinc-500 mb-1">P10 \u2013 P90</div>
+                <div className="mono text-[9px] uppercase text-zinc-500 mb-1">P10–P90</div>
                 <div className="mono font-bold text-black">
                   {fmt(mcResult.p10)} to {fmt(mcResult.p90)}
                 </div>
               </div>
               <div className="bg-black/5 p-4 rounded-xl">
                 <div className="mono text-[9px] uppercase text-zinc-500 mb-1">Loss Probability</div>
-                <div className={`mono font-bold ${mcResult.probLoss > 0.3 ? 'text-red-400' : 'text-green-400'}`}>
+                <div className="mono font-bold text-black">
                   {(mcResult.probLoss * 100).toFixed(0)}%
                 </div>
               </div>
             </div>
 
             <div className="w-full max-w-2xl p-5 rounded-xl bg-black/5 border border-black/10 mt-2 mb-4 text-sm text-zinc-600 leading-relaxed">
-              In plain terms: across 10,000 simulated scenarios, the most likely outcome is around <strong className="text-black">{fmt(mcResult.mean)}</strong>. There's an 80% chance the actual result falls between <strong className="text-black">{fmt(mcResult.p10)}</strong> and <strong className="text-black">{fmt(mcResult.p90)}</strong>.{mcResult.probLoss > 0.05 ? ` Worth noting: there's a ${(mcResult.probLoss * 100).toFixed(0)}% chance of a net loss.` : ' The probability of a net loss is minimal.'}
+              Under your assumptions, the average simulated outcome is <strong className="text-black">{fmt(mcResult.mean)}</strong>. The middle 80% of simulated outcomes fall between <strong className="text-black">{fmt(mcResult.p10)}</strong> and <strong className="text-black">{fmt(mcResult.p90)}</strong>. {(mcResult.probLoss * 100).toFixed(0)}% of trials result in a net loss.
             </div>
 
             <div className="flex justify-between mt-8">
@@ -1313,7 +1260,7 @@ function PreMortemStage({
   onBack: () => void;
 }) {
   const topName = decision.topChoice?.name || 'this decision';
-  const [completedRisks, setCompletedRisks] = useState<Risk[]>([]);
+  const [completedRisks, setCompletedRisks] = useState<Risk[]>(decision.risks);
   const [currentRisk, setCurrentRisk] = useState<Partial<Risk>>({
     description: '',
     likelihood: undefined,
@@ -1326,7 +1273,7 @@ function PreMortemStage({
   // AI risk brainstorming
   const [aiRisks, setAiRisks] = useState<any[] | null>(null);
   const [aiRiskLoading, setAiRiskLoading] = useState(false);
-  const [aiRisksDismissed, setAiRisksDismissed] = useState(false);
+  const [aiRisksDismissed, setAiRisksDismissed] = useState(decision.risks.length > 0);
   const [selectedAiRisks, setSelectedAiRisks] = useState<Record<number, boolean>>({});
 
   const [aiRiskError, setAiRiskError] = useState('');
@@ -1369,13 +1316,11 @@ function PreMortemStage({
     if (!isCurrentValid) return;
     const newCompleted = [...completedRisks, currentRisk as Risk];
     setCompletedRisks(newCompleted);
-    if (newCompleted.length >= 5) {
-      setShowReview(true);
-    } else {
-      setCurrentRisk({ description: '', likelihood: undefined, impact: undefined, mitigation: '', theme: 'other' });
-    }
+    setCurrentRisk({ description: '', likelihood: undefined, impact: undefined, mitigation: '', theme: 'other' });
+    if (newCompleted.length >= 5) setShowReview(true);
   };
 
+  const updateRisk = (index: number, update: Partial<Risk>) => setCompletedRisks(risks => risks.map((risk, i) => i === index ? { ...risk, ...update } : risk));
   const handleComplete = () => {
     dispatch({ type: 'SET', key: 'risks', value: completedRisks });
     onComplete();
@@ -1384,6 +1329,7 @@ function PreMortemStage({
   if (showReview) {
     return (
       <div className="space-y-12">
+        <p className="text-sm text-zinc-500">Review and adjust these qualitative judgments before generating your memo. AI-suggested ratings are hypotheses, not measured risks.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -1392,39 +1338,25 @@ function PreMortemStage({
                 <th className="text-center p-3 mono text-[10px] text-zinc-400">LIKELIHOOD</th>
                 <th className="text-center p-3 mono text-[10px] text-zinc-400">IMPACT</th>
                 <th className="text-left p-3 mono text-[10px] text-zinc-400">MITIGATION</th>
+                <th className="p-3"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
             <tbody>
               {completedRisks.map((r, i) => (
                 <tr key={i} className="border-t border-black/5">
                   <td className="p-3 text-sm">{r.description}</td>
-                  <td className="p-3 text-center">
-                    <span
-                      className={`px-2 py-1 rounded-full text-xs font-bold capitalize ${
-                        r.likelihood === 'high'
-                          ? 'bg-red-100 text-red-700'
-                          : r.likelihood === 'medium'
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : 'bg-green-100 text-green-700'
-                      }`}
-                    >
-                      {r.likelihood}
-                    </span>
-                  </td>
-                  <td className="p-3 text-center">
-                    <span
-                      className={`px-2 py-1 rounded-full text-xs font-bold capitalize ${
-                        r.impact === 'high'
-                          ? 'bg-red-100 text-red-700'
-                          : r.impact === 'medium'
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : 'bg-green-100 text-green-700'
-                      }`}
-                    >
-                      {r.impact}
-                    </span>
-                  </td>
-                  <td className="p-3 text-xs text-zinc-500">{r.mitigation || '\u2014'}</td>
+                  {(['likelihood', 'impact'] as const).map(field => (
+                    <td key={field} className="p-3 text-center">
+                      <select aria-label={field + ' for ' + r.description} value={r[field]}
+                        onChange={e => updateRisk(i, { [field]: e.target.value as Risk[typeof field] })}
+                        className={`px-2 py-1 rounded-full text-xs font-bold capitalize ${r[field] === 'high' ? 'bg-red-100 text-red-700' : r[field] === 'medium' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'}`}>
+                        {['low', 'medium', 'high'].map(level => <option key={level} value={level}>{level}</option>)}
+                      </select>
+                    </td>
+                  ))}
+                  <td className="p-3 text-xs text-zinc-500"><textarea aria-label={'Mitigation for ' + r.description} value={r.mitigation || ''}
+                    onChange={e => updateRisk(i, { mitigation: e.target.value })} placeholder="Add mitigation" rows={2} className="w-full p-2 border border-black/10 rounded-lg" /></td>
+                  <td className="p-3"><button aria-label={'Remove ' + r.description} onClick={() => setCompletedRisks(risks => risks.filter((_, index) => index !== i))}><X size={16} /></button></td>
                 </tr>
               ))}
             </tbody>
@@ -1571,7 +1503,7 @@ function PreMortemStage({
 
           <div className="p-6 bg-white rounded-2xl border border-black/5 space-y-6">
             <h4 className="mono text-[10px] uppercase font-bold text-zinc-400">
-              Risk {completedRisks.length + 1} of 5
+              Risk {completedRisks.length + 1}
             </h4>
             <textarea
               value={currentRisk.description || ''}
@@ -1640,6 +1572,7 @@ function PreMortemStage({
                   onClick={() => {
                     if (isCurrentValid) {
                       setCompletedRisks([...completedRisks, currentRisk as Risk]);
+                      setCurrentRisk({ description: '', likelihood: undefined, impact: undefined, mitigation: '', theme: 'other' });
                     }
                     setShowReview(true);
                   }}
@@ -1667,42 +1600,6 @@ function PreMortemStage({
 // STAGE 7: SYNTHESIS (Decision Memo)
 // ══════════════════════════════════════
 
-// FIX 2 & 3 & 4: Headers bold not italic, no number prefixes; dash bullets + indented sub-items; numbered list spacing
-function renderMarkdown(text: string): string {
-  // Convert headers — bold only (not italic), strip leading number prefixes like "1. "
-  let html = text
-    .replace(/^### (.+)$/gm, (_, t) => `<h3 class="font-bold text-black mt-8 mb-2 text-lg">${t.replace(/^\d+\.\s*/, '')}</h3>`)
-    .replace(/^## (.+)$/gm, (_, t) => `<h3 class="font-bold text-black mt-8 mb-2 text-lg">${t.replace(/^\d+\.\s*/, '')}</h3>`)
-    .replace(/^# (.+)$/gm, (_, t) => `<h3 class="font-bold text-black mt-8 mb-2 text-xl">${t.replace(/^\d+\.\s*/, '')}</h3>`);
-  // Convert bold and italic
-  html = html
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>');
-  // Convert numbered lists — top-level only; sub-items handled as bullets
-  html = html.replace(/((?:^\d+\. .+\n?)+)/gm, (block) => {
-    const items = block.trim().split('\n').map(line => {
-      const content = line.replace(/^\d+\. /, '');
-      return `<li class="ml-4 mb-2">${content}</li>`;
-    }).join('');
-    return `<ol class="list-decimal ml-4 space-y-2 mt-2 mb-4" start="1">${items}</ol>`;
-  });
-  // Convert bullet lists — support both * and - bullets, including indented sub-items
-  html = html.replace(/((?:^[ \t]*[-*] .+\n?)+)/gm, (block) => {
-    const items = block.trim().split('\n').map(line => {
-      const isIndented = /^[ \t]{2,}/.test(line);
-      const content = line.replace(/^[ \t]*[-*] /, '');
-      return isIndented
-        ? `<li class="ml-8">${content}</li>`
-        : `<li class="ml-4">${content}</li>`;
-    }).join('');
-    return `<ul class="list-disc ml-4 space-y-1 mt-2">${items}</ul>`;
-  });
-  // Convert paragraphs
-  html = html.replace(/\n\n/g, '</p><p class="mt-4">');
-  html = html.replace(/^(?!<)(.+)$/gm, '<p>$1</p>');
-  return html;
-}
-
 function SynthesisStage({
   decision,
   onReset,
@@ -1722,7 +1619,8 @@ function SynthesisStage({
     [decision.alternatives, decision.criteria, decision.scores]
   );
 
-  const topAlt = rankings[0] || { name: 'N/A', score: 0 };
+  const topAlt = rankings.find(r => r.id === decision.topChoice?.id) || rankings[0] || { name: 'N/A', score: 0 };
+  const hasTie = rankings.filter(r => sameScore(r.score, topAlt.score)).length > 1;
   const mc = decision.mcResult;
 
   const handleRefineWithAI = async () => {
@@ -1744,14 +1642,9 @@ function SynthesisStage({
   };
 
   const handleCopy = () => {
-    let text: string;
-    if (showRefined && refinedMemo) {
-      text = refinedMemo;
-    } else if (memoRef.current) {
-      text = memoRef.current.innerText;
-    } else {
-      return;
-    }
+    const memo = document.getElementById('memo-output');
+    if (!memo) return;
+    const text = memo.innerText;
     navigator.clipboard.writeText(text).then(
       () => {
         setCopyStatus('Copied!');
@@ -1791,11 +1684,11 @@ function SynthesisStage({
               </span>
               <div className="p-6 bg-yellow-500 rounded-2xl text-black">
                 <span className="mono text-[8px] uppercase font-black opacity-40">
-                  Primary Recommendation
+                  {hasTie ? 'Selected from tied options' : 'Highest-rated option'}
                 </span>
                 <h4 className="serif text-3xl font-black italic mt-2">{topAlt.name}</h4>
                 <p className="mt-4 mono text-xs font-bold opacity-60">
-                  Weighted Confidence: {topAlt.score.toFixed(1)} / 10
+                  Weighted score: {formatWeightedScore(topAlt.score)} / 10
                 </p>
               </div>
             </div>
@@ -1803,7 +1696,7 @@ function SynthesisStage({
             {mc && (
               <div>
                 <span className="mono text-[9px] uppercase font-bold text-zinc-400 block mb-4">
-                  Neural Uncertainty Range
+                  Simulated outcome range
                 </span>
                 <div className="space-y-4">
                   <div className="flex justify-between mono text-[10px]">
@@ -1813,7 +1706,7 @@ function SynthesisStage({
                   <div className="h-2 bg-black/5 rounded-full relative overflow-hidden">
                     <div
                       className="absolute top-0 h-full bg-black rounded-full"
-                      style={{ left: '30%', width: '40%' }}
+                      style={{ left: `${rangeBarPosition(mc.p10, decision.topChoice?.worstCase ?? mc.p10, decision.topChoice?.bestCase ?? mc.p90)}%`, width: `${rangeBarPosition(mc.p90, decision.topChoice?.worstCase ?? mc.p10, decision.topChoice?.bestCase ?? mc.p90) - rangeBarPosition(mc.p10, decision.topChoice?.worstCase ?? mc.p10, decision.topChoice?.bestCase ?? mc.p90)}%` }}
                     ></div>
                   </div>
                   <div className="flex justify-between mono text-[9px] text-zinc-300">
@@ -1833,7 +1726,7 @@ function SynthesisStage({
           <div
             ref={memoRef}
             className="md:col-span-8 prose serif max-w-none"
-            style={{ display: showRefined ? 'none' : 'block' }}
+            
           >
             <h4 className="text-black font-black italic">Context Summary</h4>
             <p className="text-zinc-600 leading-relaxed">
@@ -1851,14 +1744,14 @@ function SynthesisStage({
                 <div
                   key={r.id}
                   className={`flex justify-between items-center py-3 border-b border-black/5 ${
-                    idx === 0 ? 'font-bold' : ''
+                    sameScore(r.score, topAlt.score) ? 'font-bold' : ''
                   }`}
                 >
                   <span className="text-sm uppercase mono tracking-widest">
-                    {idx === 0 ? '\u{1F3C6} ' : `#${idx + 1} `}
+                    {sameScore(r.score, topAlt.score) ? '✓ ' : ''}
                     {r.name}
                   </span>
-                  <span className="mono text-xs text-zinc-400">{r.score.toFixed(1)} / 10</span>
+                  <span className="mono text-xs text-zinc-400">{formatWeightedScore(r.score)} / 10</span>
                 </div>
               ))}
             </div>
@@ -1881,18 +1774,9 @@ function SynthesisStage({
               <>
                 <h4 className="text-black font-black italic mt-12">Outcome Uncertainty</h4>
                 <p className="text-zinc-600">
-                  Based on Monte Carlo simulation (10,000 trials), the expected value of{' '}
-                  <strong>{topAlt.name}</strong> is <strong className="mono">{fmt(mc.mean)}</strong>.
-                  There's an 80% confidence that the outcome will fall between{' '}
-                  <strong className="mono">{fmt(mc.p10)}</strong> (P10) and{' '}
-                  <strong className="mono">{fmt(mc.p90)}</strong> (P90).
-                  {mc.probLoss > 0 && (
-                    <>
-                      {' '}
-                      Risk of loss: <strong>{(mc.probLoss * 100).toFixed(0)}%</strong> probability of
-                      net negative outcome.
-                    </>
-                  )}
+                  For <strong>{topAlt.name}</strong>, a triangular simulation of 10,000 trials used the entered worst case of {fmt(decision.topChoice?.worstCase ?? 0)}, most likely of {fmt(decision.topChoice?.mostLikely ?? 0)}, and best case of {fmt(decision.topChoice?.bestCase ?? 0)}.
+                  Under these assumptions, the expected value is <strong>{fmt(mc.mean)}</strong>. The middle 80% of simulated outcomes range from <strong>{fmt(mc.p10)}</strong> (P10) to <strong>{fmt(mc.p90)}</strong> (P90).
+                  <strong> {(mc.probLoss * 100).toFixed(0)}%</strong> of simulated outcomes are negative. These are model-conditional results, not empirical guarantees.
                 </p>
               </>
             )}
@@ -1923,7 +1807,7 @@ function SynthesisStage({
               2. Validate assumptions, especially around{' '}
               {decision.criteria.length > 0 ? decision.criteria[0].name : 'key criteria'}
               <br />
-              3. Implement mitigation plans for high-likelihood/high-impact risks
+              3. Review and address high-impact or high-likelihood risks
               <br />
               4. Set a review checkpoint at 90 days to reassess assumptions
             </p>
@@ -1932,19 +1816,20 @@ function SynthesisStage({
 
         {/* Refined memo display */}
         {showRefined && refinedMemo && (
-          <div
-            className="md:col-span-8 prose serif max-w-none mt-8"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(refinedMemo) }}
-          />
+          <div className="prose serif max-w-none mt-8 border-t border-black/10 pt-6">
+            <h4 className="text-black font-black italic">AI review (suggestions only)</h4>
+            <p className="text-sm text-zinc-500">Consider these suggestions separately from your decision record.</p>
+            <ReactMarkdown>{refinedMemo}</ReactMarkdown>
+          </div>
         )}
       </div>
 
-      <p className="text-sm text-zinc-500">Optional AI refinement sends the memo to our AI provider. Review it and remove confidential or identifying details before using this option.</p>
+      <p className="text-sm text-zinc-500">Optional AI review sends the memo to our AI provider. Review it and remove confidential or identifying details before using this option.</p>
       {/* AI Refinement + Actions */}
       {memoRefining && (
         <div className="flex items-center gap-3 p-4 rounded-xl bg-yellow-500/5 border border-yellow-500/10">
           <Loader2 className="animate-spin text-yellow-600" size={18} />
-          <span className="text-sm text-zinc-500">Polishing memo for executive review...</span>
+          <span className="text-sm text-zinc-500">Reviewing the memo for potential improvements...</span>
         </div>
       )}
 
@@ -1963,7 +1848,7 @@ function SynthesisStage({
               !showRefined ? 'bg-black text-white' : 'bg-black/5 text-zinc-500'
             }`}
           >
-            Original
+            Original only
           </button>
           <button
             onClick={() => setShowRefined(true)}
@@ -1971,7 +1856,7 @@ function SynthesisStage({
               showRefined ? 'bg-black text-white' : 'bg-black/5 text-zinc-500'
             }`}
           >
-            <Sparkles size={12} /> AI Refined
+            <Sparkles size={12} /> Include AI review
           </button>
         </div>
       )}
@@ -2016,7 +1901,7 @@ function SynthesisStage({
               onClick={handleRefineWithAI}
               className="px-8 py-4 bg-yellow-500/10 text-yellow-700 rounded-xl font-black uppercase text-[10px] tracking-widest flex items-center gap-2 hover:bg-yellow-500 hover:text-black transition-all"
             >
-              <Sparkles size={14} /> Refine with AI
+              <Sparkles size={14} /> Review with AI
             </button>
           )}
         </div>
@@ -2138,7 +2023,7 @@ const DecisionLab: React.FC = () => {
               {currentStage.id === 'alternatives' && 'Choice Parameters.'}
               {currentStage.id === 'criteria' && 'Valuation Logic.'}
               {currentStage.id === 'scoring' && 'Diagnostic Scores.'}
-              {currentStage.id === 'uncertainty' && 'Neural Forecast.'}
+              {currentStage.id === 'uncertainty' && 'Outcome Uncertainty.'}
               {currentStage.id === 'premortem' && 'Risk Audit.'}
               {currentStage.id === 'synthesis' && 'Final Refraction.'}
             </h2>

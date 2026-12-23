@@ -69,3 +69,9 @@ Other migrated actions still need targeted manual evaluation, including Decision
 ## Tradeoff Visualizer — user-led QA (Dec 22)
 - User completed manual 3-option/5-criterion enterprise AI-adoption example. Baseline weighted scores 7.20, 7.05, 8.05 verified; sensitivity slider reversed the leader as expected. Original screen displayed independently rounded weights totaling 99% and rounded 7.05 downward.
 - User approved hidden-by-default optional weighted score column, criterion weights in headers, Decision Matrix name, and clearer comparisons. Updated pilot to use integer percentage allocations summing to exactly 100, accurate half-up display rounding, clearer qualified tradeoff statements, tie recognition, and mandatory valid integer ratings before results. Five deterministic calculation tests passed locally; protected preview UI verification pending. Existing AI-assisted scoring still needs a separately approved live test; no new provider requests used.
+
+
+## Dec 22 — numerical and epistemic integrity remediation
+- Decision Protocol: integer percentage weights (including zero), shared-score half-up display, explicit selection among tied leaders, qualified score interpretation, strict outcome input validation, clearly conditional triangular simulations and corrected memo terminology/range, editable risk assessment and mitigation, no repeated fifth risk. AI memo review is now supplementary, not a replacement for the deterministic record; removed unsafe HTML rendering.
+- Intuition Duel: whole 0–100 percentage-point contract in prompt, schema and validator; invalid fractional history entries excluded rather than guessed. Prior custom scenario output used fractional estimates. Live custom generation must be retested on the new preview.
+- Added calculation and probability-contract regressions. Targeted local suite: 114 passes, zero failures. Preview build and browser checks still required. Production unchanged.

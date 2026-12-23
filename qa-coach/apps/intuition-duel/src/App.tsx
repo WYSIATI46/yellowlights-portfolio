@@ -47,7 +47,7 @@ function loadHistory(): SessionRecord[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(r=>r && typeof r.questionText==="string" && typeof r.domain==="string" && Number.isFinite(r.userEstimate) && r.userEstimate>=0 && r.userEstimate<=100 && Number.isFinite(r.aiEstimate) && r.aiEstimate>=0 && r.aiEstimate<=100 && Number.isFinite(r.timestamp)).slice(-20) : [];
+    return Array.isArray(parsed) ? parsed.filter(r=>r && typeof r.questionText==="string" && typeof r.domain==="string" && Number.isFinite(r.userEstimate) && r.userEstimate>=0 && r.userEstimate<=100 && Number.isInteger(r.aiEstimate) && r.aiEstimate>=0 && r.aiEstimate<=100 && Number.isFinite(r.timestamp)).slice(-20) : [];
   } catch {
     return [];
   }

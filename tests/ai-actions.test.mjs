@@ -66,3 +66,18 @@ test('Judgment accepts ten distinct examples of mixed difficulty without a predi
 test('Response contract telemetry is diagnostic without recording generated text',async()=>{const h=harness({questions:quiz.slice(0,9)});assert.equal((await h.handle(req('judgment.practice',{domain:'Science'}))).status,502);assert.equal(h.logs[0].responseIssue,'contract_validation');assert.equal(h.logs[0].questionCount,9);assert.ok(!JSON.stringify(h.logs).includes('Practice statement'));});
 
 test('Intuition contract telemetry identifies invalid fields but never records user or generated text',async()=>{const q=structuredClone(forecasts);q[0].aiRightRationale=[{...q[0].aiRightRationale[0],weight:41},...q[0].aiRightRationale.slice(1)];q[0].aiEstimate=150;const h=harness({questions:q});assert.equal((await h.handle(req('intuition.scenarios',{domain:'Private fictional domain'}))).status,502);assert.equal(h.logs[0].questionCount,3);assert.deepEqual(h.logs[0].invalidFields,['aiEstimate','aiRightRationale']);assert.ok(!JSON.stringify(h.logs).includes('Private fictional domain'));assert.ok(!JSON.stringify(h.logs).includes('First factor'));});
+
+
+test('Intuition requires whole percentage points, does not interpret fractions as percentages',()=>{
+  const action=actions['intuition.scenarios'];
+  for(const value of [0,1,35,100]){
+    const q=structuredClone(forecasts);q[0].aiEstimate=value;
+    assert.equal(action.output({questions:q}),true);
+  }
+  for(const value of [0.35,0.6,99.9,-1,101]){
+    const q=structuredClone(forecasts);q[0].aiEstimate=value;
+    assert.equal(action.output({questions:q}),false);
+  }
+  assert.equal(action.schema.properties.questions.items.properties.aiEstimate.type,'integer');
+  assert.match(action.system,/35 for 35%/);
+});
