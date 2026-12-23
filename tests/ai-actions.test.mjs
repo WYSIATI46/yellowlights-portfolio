@@ -23,7 +23,7 @@ const cases=[
  ['experience.narrative',{experienceType:'Vacation',moments:[{title:'Arrival',intensity:2},{title:'End',intensity:-1}]},{narrative:'I remember the arrival and the difficult ending.'},{narrative:''}],
  ['tradeoff.questions',{decision:'Buy or build',option:'Buy',criterion:'Cost',otherOptions:['Build']},{questions},{questions:['One']}],
  ['tradeoff.score',{option:'Buy',criterion:'Cost',questions,answer:'It is well within budget.'},{score:7},{score:11}],
- ['decision-speed.profile',{decision:'Pilot',answers,contexts},{score:60,title:'Take time to gather evidence',description:'Test the assumptions.',tool:'Reasoning Coach',warning:''},{score:90,title:'Pause',description:'Test.',tool:'Unknown',warning:''}],
+ ['decision-speed.profile',{decision:'Pilot',answers,contexts},{questions:['What would change the decision?','Can the pilot be reversed?']},{questions:['Take 48 hours.']}],
  ['base-rate.reference-classes',{plan:'Pilot an analytics platform'},{classes:[{title:'Analytics pilots',description:'Compare scoped pilot outcomes.'},{title:'Platform launches',description:'Seek deployment data.'},{title:'Adoption initiatives',description:'Seek observed adoption outcomes.'}]},{classes:[{title:'Invented rate',description:'Fiction',baseRate:70}]}],
 
  ['bias-lab.scenario',{situation:'Hiring a project lead'},{title:'Hiring',domain:'Work',description:'Fictional exercise',revealText:'These choices illustrate possible biases.',steps:[1,2,3].map(n=>({title:'Stage '+n,context:'Decide how to proceed.',debiasingIntervention:'REFRAME: Consider alternatives.',options:[{text:'Ask for evidence',bias:'none'},{text:'Accept the first number',bias:'anchoring'},{text:'Follow the crowd',bias:'bandwagon'},{text:'Ask for a second view',bias:'none'}]}))},{title:'Invalid',steps:[]}],
@@ -55,7 +55,11 @@ for(const [action,data,good,bad] of cases){
  test(action+' shares the global quota',async()=>{const h=harness(good,1);assert.equal((await h.handle(req(action,data))).status,429);assert.equal(h.calls.length,1);});
 }
 test('nullable tradeoff score remains null, not 5',async()=>{const h=harness({score:null});const res=await h.handle(req(cases[5][0],cases[5][1]));assert.equal(res.status,200);assert.deepEqual(await res.json(),{score:null});});
-test('emotion 5 requires constrained profile',async()=>{const h=harness(cases[6][2]);assert.equal((await h.handle(req(cases[6][0],{...cases[6][1],answers:{...answers,emotion:5}}))).status,502)});
+test('emotion 5 accepts review questions; rejects an AI-generated replacement score',async()=>{
+ const d={...cases[6][1],answers:{...answers,emotion:5}};
+ assert.equal((await harness({questions:['What is the actual deadline?']}).handle(req(cases[6][0],d))).status,200);
+ assert.equal((await harness({score:100,title:'Delay',description:'Pause',tool:'Emotion De-escalator',warning:''}).handle(req(cases[6][0],d))).status,502);
+});
 test('intensity outside bounds is rejected',async()=>{const h=harness(cases[3][2]);assert.equal((await h.handle(req(cases[3][0],{...cases[3][1],moments:[{title:'A',intensity:20},{title:'B',intensity:2}]}))).status,400);assert.equal(h.calls.length,0)});
 
 test('Bayes zero and unknown remain distinct',()=>{assert.equal(actions['bayes.extract'].output({baseRate:0,sensitivity:null,falsePositiveRate:0}),true);assert.equal(actions['bayes.extract'].output({baseRate:'0',sensitivity:null,falsePositiveRate:0}),false);});
@@ -85,3 +89,10 @@ test('Intuition requires whole percentage points, does not interpret fractions a
 test('Intuition uses constrained concise reasoning labels',()=>{const action=actions['intuition.scenarios'];const labels=action.schema.properties.questions.items.properties.aiReasoningType.enum;assert.ok(labels.includes('Scenario reasoning'));for(const label of labels){const q=structuredClone(forecasts);q[0].aiReasoningType=label;assert.equal(action.output({questions:q}),true);}const q=structuredClone(forecasts);q[0].aiReasoningType='A long unstructured explanation';assert.equal(action.output({questions:q}),false);});
 
 test('Intuition accepts bounded meaningful comparison factors of varying lengths',()=>{const action=actions['intuition.scenarios'];for(const n of [1,2,3,4,5,6]){const q=structuredClone(forecasts);q[0].humanFactors=Array.from({length:n},(_,i)=>'Factor '+i);q[0].aiFactors=['Model perspective'];assert.equal(action.output({questions:q}),true);}for(const invalid of [[],[''],[null],Array(7).fill('Fact')]){const q=structuredClone(forecasts);q[0].humanFactors=invalid;assert.equal(action.output({questions:q}),false);}});
+
+test('framing follow-up requires two options; fictional examples never imply empirical response data',()=>{
+ const framing={biasName:'Framing Effect',biasDescription:'Same facts presented differently'};
+ const sample=cases.find(c=>c[0]==='heuristics.example')[2];
+ assert.equal(actions['heuristics.example'].output(sample,framing),true);
+ assert.equal(actions['heuristics.example'].output({...sample,options:[...sample.options,{label:'Third version',explanation:'Not equivalent'}]},framing),false);
+});

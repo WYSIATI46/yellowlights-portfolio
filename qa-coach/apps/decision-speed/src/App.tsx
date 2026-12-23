@@ -136,18 +136,18 @@ export default function App() {
   const [overrideReason, setOverrideReason] = useState('');
   const [profile, setProfile] = useState<any>(null);
   const [profileSource,setProfileSource] = useState('local');
-  const [aiReview, setAIReview] = useState('');
+  const [aiReview, setAIReview] = useState<string[]>([]);
   const [loggedOverride, setLoggedOverride] = useState('');
 
   const fetchProfile = async () => {
     setStep('calculating');
     setProfile(calculateProfile(answers));
-    setAIReview('');
+    setAIReview([]);
     try {
       const payload = {decision, answers:Object.fromEntries(questions.map(q=>[q.id,answers[q.id]])), contexts:Object.fromEntries(questions.map(q=>[q.id,contexts[q.id]||'']))};
-      const result=await callAI<{score:number;title:string;description:string;tool:string;warning:string}>('decision-speed.profile',payload);
-      if (!Number.isFinite(result.score)||result.score<0||result.score>100||typeof result.title!=='string'||typeof result.description!=='string'||typeof result.tool!=='string') throw new Error('Invalid profile');
-      setAIReview([result.description,result.warning].filter(Boolean).join('\n\n'));
+      const result=await callAI<{questions:string[]}>('decision-speed.profile',payload);
+      if (!Array.isArray(result.questions) || result.questions.length < 1 || result.questions.length > 5 || result.questions.some(q => typeof q !== 'string' || !q.trim().endsWith('?') || q.length > 450)) throw new Error('Invalid review');
+      setAIReview(result.questions);
       setProfileSource('ai');
     } catch { setProfile(calculateProfile(answers)); setProfileSource('fallback'); }
     finally { setStep('result'); }
@@ -286,7 +286,7 @@ export default function App() {
               </div>
             </div>
 
-            {aiReview && <section className="border border-accent-gray rounded-2xl p-6 mb-6"><h3 className="font-display text-2xl mb-3">AI context review</h3><p className="text-sm text-text-ink/60 mb-3">Suggestions to examine, not a reassessment of the rubric or verified advice.</p><p className="whitespace-pre-line leading-relaxed">{aiReview}</p></section>}
+            {aiReview.length > 0 && <section className="border border-accent-gray rounded-2xl p-6 mb-6"><h3 className="font-display text-2xl mb-3">AI context review</h3><p className="text-sm text-text-ink/60 mb-3">Questions to explore, not a reassessment of the rubric or verified advice.</p><ul className="list-disc pl-5 space-y-3">{aiReview.map(q=><li key={q}>{q}</li>)}</ul></section>}
             {loggedOverride && <section className="border border-accent-gray rounded-2xl p-5 mb-6"><h3 className="font-medium">Your reason for overriding</h3><p className="mt-2 whitespace-pre-line">{loggedOverride}</p><p className="text-xs opacity-60 mt-2">Recorded for this session only.</p></section>}
             <div className="flex flex-col sm:flex-row gap-4 justify-between items-center pt-4">
               <button 
@@ -304,7 +304,7 @@ export default function App() {
                   setProfile(null);
                   setOverrideReason('');
                   setLoggedOverride('');
-                  setAIReview('');
+                  setAIReview([]);
                   setProfileSource('local');
                 }}
                 className="font-accent px-6 py-3 rounded-full border border-accent-gray hover:bg-bg-warm transition-colors"
@@ -422,7 +422,7 @@ export default function App() {
                 />
               </div>
 
-              {currentQIndex === questions.length - 1 && <div className="mt-6 space-y-2"><p className="text-sm text-text-ink/70">AI analysis sends your decision, ratings, and context to our AI provider. Avoid confidential or identifying information.</p><button type="button" disabled={!answers[q.id]} onClick={()=>{setProfile(calculateProfile(answers));setAIReview('');setProfileSource('local');setStep('result');}} className="underline text-sm disabled:opacity-50">Use built-in scoring instead</button></div>}
+              {currentQIndex === questions.length - 1 && <div className="mt-6 space-y-2"><p className="text-sm text-text-ink/70">AI analysis sends your decision, ratings, and context to our AI provider. Avoid confidential or identifying information.</p><button type="button" disabled={!answers[q.id]} onClick={()=>{setProfile(calculateProfile(answers));setAIReview([]);setProfileSource('local');setStep('result');}} className="underline text-sm disabled:opacity-50">Use built-in scoring instead</button></div>}
               <div className="flex justify-between mt-12">
                 <button 
                   onClick={() => setStep(currentQIndex === 0 ? 'input' : `q${currentQIndex - 1}` as Step)} 
