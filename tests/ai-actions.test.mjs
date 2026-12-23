@@ -83,3 +83,5 @@ test('Intuition requires whole percentage points, does not interpret fractions a
 });
 
 test('Intuition uses constrained concise reasoning labels',()=>{const action=actions['intuition.scenarios'];const labels=action.schema.properties.questions.items.properties.aiReasoningType.enum;assert.ok(labels.includes('Scenario reasoning'));for(const label of labels){const q=structuredClone(forecasts);q[0].aiReasoningType=label;assert.equal(action.output({questions:q}),true);}const q=structuredClone(forecasts);q[0].aiReasoningType='A long unstructured explanation';assert.equal(action.output({questions:q}),false);});
+
+test('Intuition accepts bounded meaningful comparison factors of varying lengths',()=>{const action=actions['intuition.scenarios'];for(const n of [1,2,3,4,5,6]){const q=structuredClone(forecasts);q[0].humanFactors=Array.from({length:n},(_,i)=>'Factor '+i);q[0].aiFactors=['Model perspective'];assert.equal(action.output({questions:q}),true);}for(const invalid of [[],[''],[null],Array(7).fill('Fact')]){const q=structuredClone(forecasts);q[0].humanFactors=invalid;assert.equal(action.output({questions:q}),false);}});

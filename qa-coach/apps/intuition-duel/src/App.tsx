@@ -665,7 +665,7 @@ function RevealAndAnalysis({
                   <User className="w-4 h-4 mr-2" /> Factors Favoring Human
                 </h4>
                 <ul className="space-y-4">
-                  {question.humanFactors.map((factor, i) => (
+                  {[...new Set(question.humanFactors.map(factor => factor.trim()))].map((factor, i) => (
                     <li
                       key={i}
                       className="flex items-start space-x-3 text-sm font-sans leading-relaxed"
@@ -681,7 +681,7 @@ function RevealAndAnalysis({
                   <Bot className="w-4 h-4 mr-2" /> Factors Favoring AI
                 </h4>
                 <ul className="space-y-4">
-                  {question.aiFactors.map((factor, i) => (
+                  {[...new Set(question.aiFactors.map(factor => factor.trim()))].map((factor, i) => (
                     <li
                       key={i}
                       className="flex items-start space-x-3 text-sm font-sans leading-relaxed"
