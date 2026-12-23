@@ -4,6 +4,7 @@
  */
 
 import {callAI} from './aiClient';
+import {formatPosterior, formatExpectedCount, allocateIconCounts} from './bayesDisplay.mjs';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Info, ArrowRight, Sparkles, MessageSquare, X, ChevronRight, Copy, Check, Brain } from 'lucide-react';
@@ -109,7 +110,9 @@ function TranslatorApp() {
 
   // Derived Math
   const { posteriorPct, frequencies } = calculateBayes(prior, sensitivity, fpr);
-  const posteriorLabel = Number.isFinite(posteriorPct) ? posteriorPct.toFixed(1)+'%' : 'Undefined';
+  const posteriorLabel = formatPosterior(posteriorPct);
+  const iconCounts = allocateIconCounts(frequencies);
+  const rareRoundedAway = Object.keys(iconCounts).some(k => frequencies[k as keyof typeof iconCounts] > 0 && iconCounts[k as keyof typeof iconCounts] === 0);
 
   // Handlers
   const handlePresetChange = (id: string) => {
@@ -124,7 +127,8 @@ function TranslatorApp() {
 
   const handleSliderChange = (setter: React.Dispatch<React.SetStateAction<number>>) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setActivePreset('custom');
-    setter(parseFloat(e.target.value));
+    const next=parseFloat(e.target.value);
+    if (Number.isFinite(next) && next>=0 && next<=100) setter(next);
   };
 
   const handleCopy = () => {
@@ -217,21 +221,21 @@ function TranslatorApp() {
               label="Base Rate (Prior)" 
               value={prior} 
               onChange={handleSliderChange(setPrior)} 
-              min={0.001} max={100} step={0.001} 
+              min={0} max={100} step="any" 
               desc="How common is it overall?"
             />
             <SliderControl 
               label="True Positive Rate" 
               value={sensitivity} 
               onChange={handleSliderChange(setSensitivity)} 
-              min={0} max={100} step={0.1} 
+              min={0} max={100} step="any" 
               desc="If they have it, will it test positive?"
             />
             <SliderControl 
               label="False Positive Rate" 
               value={fpr} 
               onChange={handleSliderChange(setFpr)} 
-              min={0} max={100} step={0.1} 
+              min={0} max={100} step="any" 
               desc="If they don't, will it falsely test positive?"
             />
           </div>
@@ -273,15 +277,15 @@ function TranslatorApp() {
                 <div className="space-y-3 font-mono text-xs text-ink/80">
                   <div className="flex justify-between">
                     <span>P(H) Prior:</span>
-                    <span>{prior.toFixed(3)}%</span>
+                    <span>{prior}%</span>
                   </div>
                   <div className="flex justify-between">
                     <span>P(E|H) Sensitivity:</span>
-                    <span>{sensitivity.toFixed(1)}%</span>
+                    <span>{sensitivity}%</span>
                   </div>
                   <div className="flex justify-between">
                     <span>P(E|¬H) False Alarm:</span>
-                    <span>{fpr.toFixed(1)}%</span>
+                    <span>{fpr}%</span>
                   </div>
                 </div>
               </div>
@@ -299,13 +303,14 @@ function TranslatorApp() {
             <div className="space-y-6">
               <h2 className="font-accent text-xs uppercase tracking-widest font-semibold border-b border-ink/20 pb-2">C. Visceral Reality</h2>
               <div className="bg-white/40 p-6 rounded-xl border border-ink/10 flex flex-col items-center">
-                <IconArray frequencies={frequencies} />
+                <IconArray iconCounts={iconCounts} />
                 <div className="mt-6 w-full grid grid-cols-2 gap-y-2 gap-x-4 text-[10px] font-accent uppercase tracking-wider">
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-tp"></div> True Pos ({Math.round(frequencies.truePositives)})</div>
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-fp"></div> False Pos ({Math.round(frequencies.falsePositives)})</div>
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-fn"></div> False Neg ({Math.round(frequencies.falseNegatives)})</div>
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full border border-ink/30"></div> True Neg ({Math.round(frequencies.trueNegatives)})</div>
+                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-tp"></div> True Pos ({iconCounts.truePositives})</div>
+                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-fp"></div> False Pos ({iconCounts.falsePositives})</div>
+                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-fn"></div> False Neg ({iconCounts.falseNegatives})</div>
+                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full border border-ink/30"></div> True Neg ({iconCounts.trueNegatives})</div>
                 </div>
+                <p className="mt-3 text-xs leading-relaxed text-ink/60">1,000 dots; whole-dot counts are rounded to sum to 1,000. {rareRoundedAway?'A rare nonzero outcome may have no visible dots. See the expected counts in the frequency tree.':''}</p>
               </div>
             </div>
 
@@ -319,10 +324,10 @@ function TranslatorApp() {
             <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-viz-fp via-viz-tp to-accent-gray opacity-50"></div>
             <h3 className="font-accent text-sm uppercase tracking-widest text-bg-warm/60 mb-4">The Synthesis</h3>
             <p className="font-display text-2xl md:text-4xl leading-snug text-balance">
-              {Number.isFinite(posteriorPct) ? <>With sensitivity <span className="text-accent-gray">{sensitivity.toFixed(1)}%</span>, the conditional probability given a positive result is <span className="text-viz-fp">{posteriorLabel}</span> under these assumptions.</> : <>A positive result has zero probability under the supplied assumptions, so the conditional probability is undefined.</>}
+              {Number.isFinite(posteriorPct) ? <>With sensitivity <span className="text-accent-gray">{sensitivity}%</span>, the conditional probability given a positive result is <span className="text-viz-fp">{posteriorLabel}</span> under these assumptions.</> : <>A positive result has zero probability under the supplied assumptions, so the conditional probability is undefined.</>}
             </p>
             <p className="mt-6 text-bg-warm/80 font-accent max-w-2xl leading-relaxed">
-              The result depends on the base rate ({prior}%), sensitivity and false positive rate together. Expected true positives: {frequencies.truePositives.toFixed(2)}; expected false positives: {frequencies.falsePositives.toFixed(2)} per 1,000. Rounded icons are illustrative.
+              The result depends on the base rate ({prior}%), sensitivity and false positive rate together. Expected true positives: {formatExpectedCount(frequencies.truePositives)}; expected false positives: {formatExpectedCount(frequencies.falsePositives)} per 1,000. Rounded icons are illustrative.
             </p>
           </motion.div>
 
@@ -346,14 +351,22 @@ function TranslatorApp() {
 // --- Subcomponents ---
 
 function SliderControl({ label, value, onChange, min, max, step, desc }: any) {
+  const [draft,setDraft] = useState(String(value));
+  const editing = useRef(false);
+  useEffect(()=>{if(!editing.current) setDraft(String(value));},[value]);
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-baseline">
         <label className="text-sm font-medium">{label}</label>
-        <span className="font-mono text-xs bg-white/50 px-2 py-1 rounded border border-ink/10">{value}%</span>
+        <div className="flex items-center gap-1"><input type="number" aria-label={label+' percentage'} min={min} max={max} step="any" value={draft}
+          onFocus={()=>{editing.current=true;}}
+          onChange={e=>{setDraft(e.target.value);if(e.target.value.trim() && e.target.validity.valid) onChange(e);}}
+          onBlur={()=>{editing.current=false;setDraft(String(value));}}
+          onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
+          className="w-24 text-right font-mono text-xs bg-white/50 px-2 py-1 rounded border border-ink/10" /><span className="font-mono text-xs">%</span></div>
       </div>
       <input 
-        type="range" 
+        type="range" aria-label={label+' slider'} 
         min={min} 
         max={max} 
         step={step} 
@@ -371,23 +384,23 @@ function TreeDiagram({ frequencies }: { frequencies: any }) {
   return (
     <div className="flex flex-col items-center text-sm font-accent w-full">
       <div className="bg-ink/5 px-4 py-2 rounded-lg border border-ink/10 mb-4">
-        Out of <strong>{N}</strong> people
+        Expected counts per <strong>{N.toLocaleString()}</strong> people
       </div>
       
       <div className="flex w-full justify-between relative before:absolute before:content-[''] before:w-[50%] before:h-4 before:border-t before:border-ink/20 before:top-[-16px] before:left-[25%]">
         <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
           <div className="text-center mb-4">
-            <div className="font-bold">{Math.round(haveCondition)}</div>
+            <div className="font-bold">{formatExpectedCount(haveCondition)}</div>
             <div className="text-xs text-ink/60">Have it</div>
           </div>
           
           <div className="flex w-full justify-between text-xs relative before:absolute before:content-[''] before:w-[80%] before:h-4 before:border-t before:border-ink/20 before:top-[-16px] before:left-[10%]">
             <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold text-viz-tp">{Math.round(truePositives)}</div>
+              <div className="font-bold text-viz-tp">{formatExpectedCount(truePositives)}</div>
               <div className="text-[10px] text-ink/50 text-center">Test +<br/>(True Pos)</div>
             </div>
             <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold text-viz-fn">{Math.round(falseNegatives)}</div>
+              <div className="font-bold text-viz-fn">{formatExpectedCount(falseNegatives)}</div>
               <div className="text-[10px] text-ink/50 text-center">Test -<br/>(False Neg)</div>
             </div>
           </div>
@@ -395,17 +408,17 @@ function TreeDiagram({ frequencies }: { frequencies: any }) {
 
         <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
           <div className="text-center mb-4">
-            <div className="font-bold">{Math.round(dontHaveCondition)}</div>
+            <div className="font-bold">{formatExpectedCount(dontHaveCondition)}</div>
             <div className="text-xs text-ink/60">Don't have it</div>
           </div>
           
           <div className="flex w-full justify-between text-xs relative before:absolute before:content-[''] before:w-[80%] before:h-4 before:border-t before:border-ink/20 before:top-[-16px] before:left-[10%]">
             <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold text-viz-fp">{Math.round(falsePositives)}</div>
+              <div className="font-bold text-viz-fp">{formatExpectedCount(falsePositives)}</div>
               <div className="text-[10px] text-ink/50 text-center">Test +<br/>(False Pos)</div>
             </div>
             <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold">{Math.round(trueNegatives)}</div>
+              <div className="font-bold">{formatExpectedCount(trueNegatives)}</div>
               <div className="text-[10px] text-ink/50 text-center">Test -<br/>(True Neg)</div>
             </div>
           </div>
@@ -415,13 +428,13 @@ function TreeDiagram({ frequencies }: { frequencies: any }) {
   );
 }
 
-function IconArray({ frequencies }: { frequencies: any }) {
+function IconArray({ iconCounts }: { iconCounts: ReturnType<typeof allocateIconCounts> }) {
   const dots = 1000;
   const cols = 25;
   
-  const tp = Math.round(frequencies.truePositives);
-  const fp = Math.round(frequencies.falsePositives);
-  const fn = Math.round(frequencies.falseNegatives);
+  const tp = iconCounts.truePositives;
+  const fp = iconCounts.falsePositives;
+  const fn = iconCounts.falseNegatives;
   
   const types = new Array(dots).fill('tn');
   for (let i = 0; i < tp; i++) types[i] = 'tp';
@@ -591,7 +604,7 @@ function LandingPage({ onStart }: { onStart: () => void }) {
         
         <div className="space-y-6 text-ink/80 leading-relaxed">
           <p>
-            <strong className="text-ink font-semibold">What is this?</strong> Most people—including doctors, lawyers, and experts—are systematically bad at interpreting conditional probabilities. When told a test is "90% accurate," we intuitively assume a positive result means a 90% chance of having the condition. We are usually wrong. This tool translates confusing probability claims into formats that human brains can actually understand.
+            <strong className="text-ink font-semibold">What is this?</strong> Conditional probabilities can be unintuitive. If a test is described as "90% accurate," that alone does not tell us the probability of having a condition given a positive result. That depends on the prior, sensitivity, and false-positive rate. This tool translates confusing probability claims into formats that human brains can actually understand.
           </p>
           
           <p>
