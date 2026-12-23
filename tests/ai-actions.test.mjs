@@ -81,3 +81,5 @@ test('Intuition requires whole percentage points, does not interpret fractions a
   assert.equal(action.schema.properties.questions.items.properties.aiEstimate.type,'integer');
   assert.match(action.system,/35 for 35%/);
 });
+
+test('Intuition uses constrained concise reasoning labels',()=>{const action=actions['intuition.scenarios'];const labels=action.schema.properties.questions.items.properties.aiReasoningType.enum;assert.ok(labels.includes('Scenario reasoning'));for(const label of labels){const q=structuredClone(forecasts);q[0].aiReasoningType=label;assert.equal(action.output({questions:q}),true);}const q=structuredClone(forecasts);q[0].aiReasoningType='A long unstructured explanation';assert.equal(action.output({questions:q}),false);});
