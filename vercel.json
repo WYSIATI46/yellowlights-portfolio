@@ -18,6 +18,16 @@
       "continue": true
     },
     {
+      "src": "/signal-noise/?",
+      "dest": "/signal-noise/index.html",
+      "check": true
+    },
+    {
+      "src": "/prospect-theory/?",
+      "dest": "/prospect-theory/index.html",
+      "check": true
+    },
+    {
       "src": "/periodic-table/?",
       "dest": "/periodic-table/index.html",
       "check": true
@@ -115,26 +125,6 @@
     {
       "src": "/sunk-cost",
       "dest": "https://yl-app-sunk-cost.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/prospect-theory/(.*)",
-      "dest": "https://yl-app-prospect-theory.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/prospect-theory",
-      "dest": "https://yl-app-prospect-theory.vercel.app/",
-      "check": true
-    },
-    {
-      "src": "/signal-noise/(.*)",
-      "dest": "https://yl-app-signal-noise.vercel.app/$1",
-      "check": true
-    },
-    {
-      "src": "/signal-noise",
-      "dest": "https://yl-app-signal-noise.vercel.app/",
       "check": true
     },
     {
