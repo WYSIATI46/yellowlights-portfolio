@@ -96,3 +96,10 @@ test('framing follow-up requires two options; fictional examples never imply emp
  assert.equal(actions['heuristics.example'].output(sample,framing),true);
  assert.equal(actions['heuristics.example'].output({...sample,options:[...sample.options,{label:'Third version',explanation:'Not equivalent'}]},framing),false);
 });
+
+test('speed constraint diagnostics report schema issue without recording generated or user text',async()=>{
+ const h=harness({questions:['Private example statement.']});
+ assert.equal((await h.handle(req('decision-speed.profile',cases[6][1]))).status,502);
+ assert.deepEqual(h.logs[0].invalidFields,['questionPunctuation']);
+ assert.ok(!JSON.stringify(h.logs).includes('Private example statement.'));
+});
