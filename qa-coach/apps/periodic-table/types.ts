@@ -24,7 +24,6 @@ export interface SynthesisResult {
   formula: string;
   description: string;
   useCase: string; // Real-world fictitious example
-  stability: number; // 0-100
   type: 'Archetype' | 'Phenomenon' | 'Paradox' | 'Compound';
   timestamp?: number;
 }
@@ -43,4 +42,5 @@ export interface ChatMessage {
   role: 'user' | 'model';
   content: string;
 }
+
 

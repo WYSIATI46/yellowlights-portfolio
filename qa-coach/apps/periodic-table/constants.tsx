@@ -58,7 +58,7 @@ export const ELEMENTS: CognitiveElement[] = [
     name: 'Loss Aversion', 
     group: ElementGroup.DEFENSIVE, 
     period: 1, 
-    description: 'The pain of losing is twice as powerful as the pleasure of gaining.', 
+    description: 'Losses can loom larger than equivalent gains; the strength depends on context.', 
     icon: ShieldAlert,
     relatedSymbols: ['Sc', 'Sq', 'Pb'] 
   },
@@ -100,7 +100,7 @@ export const ELEMENTS: CognitiveElement[] = [
     name: 'Status Quo', 
     group: ElementGroup.DEFENSIVE, 
     period: 2, 
-    description: 'Preference for the current state of affairs; baseline is better.', 
+    description: 'A tendency to favor the current state of affairs over available alternatives.', 
     icon: Lock,
     relatedSymbols: ['La', 'Sc', 'An']
   },
@@ -152,7 +152,7 @@ export const ELEMENTS: CognitiveElement[] = [
     name: 'Availability', 
     group: ElementGroup.PROCESSING, 
     period: 3, 
-    description: 'Overestimating importance of information that is available/recent.', 
+    description: 'Judging frequency or likelihood by how easily examples come to mind.', 
     icon: Eye,
     relatedSymbols: ['Fr', 'Ha', 'Sp']
   },
@@ -172,7 +172,7 @@ export const ELEMENTS: CognitiveElement[] = [
     name: 'Dunning-Krug', 
     group: ElementGroup.TEMPORAL, 
     period: 3, 
-    description: 'Low ability people overestimate their ability.', 
+    description: 'In some tasks, lower-performing people may overestimate their relative performance; the pattern has alternative explanations.', 
     icon: Trophy,
     relatedSymbols: ['Op', 'Cb']
   },
@@ -184,7 +184,7 @@ export const ELEMENTS: CognitiveElement[] = [
     name: 'Reactance', 
     group: ElementGroup.DEFENSIVE, 
     period: 4, 
-    description: 'Urge to do the opposite of what someone wants you to do to preserve freedom.', 
+    description: 'Motivation to restore freedom when a choice feels threatened or restricted.', 
     icon: Ban,
     relatedSymbols: ['Sc', 'Au']
   },
@@ -219,3 +219,4 @@ export const ELEMENTS: CognitiveElement[] = [
     relatedSymbols: ['Op', 'Pb']
   },
 ];
+

@@ -9,7 +9,7 @@ const perspectives=lenses.map(lens=>({lens,objection:'Consider the alternative.'
 const questions=['What evidence supports your assessment?','What is the comparison?'];
 const contexts=Object.fromEntries(['reversibility','stakes','time','info','expertise','emotion'].map(k=>[k,'']));
 const answers=Object.fromEntries(Object.keys(contexts).map(k=>[k,3]));
-const synth={name:'The loop',formula:'La + Sc',description:'Illustrative competing motives.',useCase:'A fictional team continues a pilot.',stability:42,type:'Compound'};
+const synth={name:'The loop',formula:'La + Sc',description:'Illustrative competing motives.',useCase:'A fictional team continues a pilot.',type:'Compound'};
 const weights=[{reason:'First factor'},{reason:'Second factor'},{reason:'Third factor'}];
 const forecasts=[1,2,3].map(i=>({text:'Fictional project '+i+': will it reach its target in six months?',aiEstimate:45,aiReasoningType:'Scenario reasoning',aiRationale:'An illustrative estimate only.',aiRightRationale:weights,aiWrongRationale:weights,humanFactors:['Local context','Motivation','Experience'],aiFactors:['Consistency','Compare options','Consider alternatives']}));
 const quiz=Array.from({length:10},(_,i)=>({text:'Practice statement '+i,isTrue:i%2===0,aiReasoning:'Provisional answer',difficulty:i<3?'Easy':i<6?'Medium':'Hard'}));
@@ -103,3 +103,6 @@ test('speed constraint diagnostics report schema issue without recording generat
  assert.deepEqual(h.logs[0].invalidFields,['questionPunctuation']);
  assert.ok(!JSON.stringify(h.logs).includes('Private example statement.'));
 });
+
+
+test('PTCE requires two to four distinct elements and rejects fabricated stability scores',()=>{const spec=actions['ptce.synthesize'];assert.equal(spec.validate({symbols:['La']}),false);assert.equal(spec.validate({symbols:['La','Sc','Cb','Sp','Ig']}),false);assert.equal(spec.output(synth,{symbols:['Sc','La']}),true);assert.equal(spec.output({...synth,stability:42},{symbols:['Sc','La']}),false);});

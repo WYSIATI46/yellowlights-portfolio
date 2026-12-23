@@ -3,7 +3,8 @@ import {CognitiveElement,SynthesisResult,DiagnosisResult,ChatMessage} from '../t
 export const synthesizeMolecule=(elements:CognitiveElement[])=>callAI<SynthesisResult>('ptce.synthesize',{symbols:elements.map(e=>e.symbol)});
 export const diagnoseScenario=(scenario:string)=>callAI<DiagnosisResult>('ptce.analyze',{scenario});
 export async function chatWithArchetype(history:ChatMessage[],archetype:SynthesisResult){
- const {name,formula,description,useCase,stability,type}=archetype;
- const result=await callAI<{reply:string}>('ptce.roleplay',{history:history.slice(-5).map(x=>({role:x.role,content:x.content.slice(0,1000)})),archetype:{name,formula,description,useCase,stability,type}});
+ const {name,formula,description,useCase,type}=archetype;
+ const result=await callAI<{reply:string}>('ptce.roleplay',{history:history.slice(-5).map(x=>({role:x.role,content:x.content.slice(0,1000)})),archetype:{name,formula,description,useCase,type}});
  return result.reply;
 }
+

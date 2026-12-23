@@ -9,19 +9,26 @@ interface ElementTileProps {
   isSelected: boolean;
   isRelated: boolean;
   isDimmed: boolean;
+  selectionFull: boolean;
   onToggle: (element: CognitiveElement) => void;
   onHover: (element: CognitiveElement | null) => void;
 }
 
-const ElementTile: React.FC<ElementTileProps> = ({ element, isSelected, isRelated, isDimmed, onToggle, onHover }) => {
+const ElementTile: React.FC<ElementTileProps> = ({ element, isSelected, isRelated, isDimmed, selectionFull, onToggle, onHover }) => {
   const colors = GROUP_COLORS[element.group];
 
   return (
-    <motion.div
+    <motion.button
+      type="button"
+      aria-label={element.name}
+      aria-pressed={isSelected}
+      aria-disabled={selectionFull && !isSelected}
+      onFocus={() => onHover(element)}
+      onBlur={() => onHover(null)}
       layoutId={`element-${element.symbol}`}
       whileHover={{ scale: 1.02, zIndex: 20, y: -4 }}
       whileTap={{ scale: 0.98 }}
-      onClick={() => onToggle(element)}
+      onClick={() => {if (!selectionFull || isSelected) onToggle(element);}}
       onMouseEnter={() => onHover(element)}
       onMouseLeave={() => onHover(null)}
       className={clsx(
@@ -72,7 +79,7 @@ const ElementTile: React.FC<ElementTileProps> = ({ element, isSelected, isRelate
       {isRelated && (
         <div className="absolute top-3 right-3 w-1.5 h-1.5 rounded-full bg-black animate-pulse"></div>
       )}
-    </motion.div>
+    </motion.button>
   );
 };
 

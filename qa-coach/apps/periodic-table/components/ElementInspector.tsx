@@ -12,7 +12,7 @@ interface ElementInspectorProps {
 
 const ElementInspector: React.FC<ElementInspectorProps> = ({ element }) => {
   return (
-    <div className="bg-white rounded-[32px] shadow-2xl shadow-black/5 overflow-hidden h-64 relative flex flex-col border border-black/5">
+    <div className="bg-white rounded-[32px] shadow-2xl shadow-black/5 overflow-hidden min-h-64 relative flex flex-col border border-black/5">
       <div className="p-8 flex-grow relative">
         <AnimatePresence mode="wait">
           {element ? (
@@ -22,10 +22,10 @@ const ElementInspector: React.FC<ElementInspectorProps> = ({ element }) => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.3 }}
-              className="flex gap-8 h-full"
+              className="flex gap-4 h-full"
             >
               {/* Left: Big Symbol */}
-              <div className="flex flex-col items-center justify-center min-w-[100px] border-r border-black/5 pr-8">
+              <div className="flex flex-col items-center justify-center min-w-[64px] border-r border-black/5 pr-4">
                 <span className={clsx("text-7xl font-display tracking-tighter text-black")}>
                   {element.symbol}
                 </span>
@@ -44,14 +44,14 @@ const ElementInspector: React.FC<ElementInspectorProps> = ({ element }) => {
                     {element.description}
                 </p>
 
-                <div className="mt-4 flex items-center gap-6">
+                <div className="mt-4 flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2 text-[10px] font-accent font-bold text-black/30 uppercase tracking-wider">
                         <Fingerprint size={12} />
                         <span>Period {element.period}</span>
                     </div>
                     <div className="flex items-center gap-2 text-[10px] font-accent font-bold text-black/30 uppercase tracking-wider">
                         <Dna size={12} />
-                        <span>Mass {(element.atomicNumber * 2.14).toFixed(2)}</span>
+                        <span>{GROUP_COLORS[element.group].label}</span>
                     </div>
                 </div>
               </div>
@@ -80,3 +80,4 @@ const ElementInspector: React.FC<ElementInspectorProps> = ({ element }) => {
 };
 
 export default ElementInspector;
+

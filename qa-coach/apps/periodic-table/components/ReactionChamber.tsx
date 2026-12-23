@@ -5,6 +5,8 @@ import { FlaskConical, Microscope, Info, Atom, Zap, RefreshCw, Undo2, Redo2, Sca
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { GROUP_COLORS, ELEMENTS } from '../constants';
+import { formulaSymbols, resultMatchesSelection, selectionKey, parseNotebook } from '../ptce-state.mjs';
+const allowedSymbols = ELEMENTS.map(e=>e.symbol);
 
 interface ReactionChamberProps {
   selectedElements: CognitiveElement[];
@@ -22,10 +24,9 @@ const RECIPES = [
     name: 'The Echo Chamber',
     symbol: 'Ec',
     formula: 'Cb + Sp + Ig',
-    description: "A hermetically sealed belief system. Confirmation Bias filters data, Social Proof validates it, and In-Group Bias demonizes outsiders.",
+    description: "Confirmation bias may filter information, social proof may reinforce shared beliefs, and in-group bias may make outside perspectives less persuasive.",
     useCase: "A political subgroup on social media that bans dissenting voices and amplifies only news that aligns with their pre-existing narrative.",
     elements: ['Cb', 'Sp', 'Ig'],
-    stability: 85,
     type: 'Phenomenon',
     color: 'black'
   },
@@ -34,10 +35,9 @@ const RECIPES = [
     name: 'Market Capitulation',
     symbol: 'Mc',
     formula: 'La + Av + Sp',
-    description: "A cascade of irrational selling. Loss Aversion triggers fear, Availability (recent news) amplifies it, and Social Proof (others selling) confirms the exit.",
+    description: "Loss aversion, salient negative news and observing others sell can reinforce a decision to exit; selling may also reflect genuine changes in risk.",
     useCase: "Investors mass-selling a stable stock during a minor dip because they saw a sensationalized news headline and watched the ticker drop.",
     elements: ['La', 'Av', 'Sp'],
-    stability: 10,
     type: 'Phenomenon',
     color: 'black'
   },
@@ -46,17 +46,15 @@ const RECIPES = [
     name: 'The Conspiracy Theorist',
     symbol: 'Ct',
     formula: 'Fr + Cb + Dk',
-    description: "Seeing patterns where none exist reinforced by Confirmation Bias, driven by Dunning-Kruger (overconfidence in hidden knowledge).",
+    description: "Framing and confirmation bias may reinforce a speculative explanation, while miscalibrated confidence can make it harder to consider alternatives.",
     useCase: "A person convinced that a mundane coincidence is proof of a grand global plot, dismissing expert explanations as part of the 'cover-up'.",
     elements: ['Fr', 'Cb', 'Dk'], 
-    stability: 60,
     type: 'Archetype',
     color: 'black'
   }
 ];
 
 const MoleculeVisualizer: React.FC<{ result: SynthesisResult }> = ({ result }) => {
-    const stabilityFactor = result.stability / 100;
     
     return (
         <div className="relative w-64 h-64 flex items-center justify-center z-0">
@@ -102,12 +100,6 @@ const MoleculeVisualizer: React.FC<{ result: SynthesisResult }> = ({ result }) =
                     className="absolute w-48 h-48 border border-black/5 rounded-full border-dashed"
                 />
                 
-                {/* Stability Indicator */}
-                <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap">
-                    <span className="text-[10px] font-accent font-bold tracking-[0.2em] uppercase text-black/20">
-                        Illustrative stability: {result.stability}%
-                    </span>
-                </div>
             </motion.div>
         </div>
     );
@@ -126,6 +118,10 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
   const [synthesisResult, setSynthesisResult] = useState<SynthesisResult | null>(null);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [aiError,setAiError]=useState("");
+  const [notebookNotice,setNotebookNotice]=useState("");
+  const [notebookReadFailed,setNotebookReadFailed]=useState(false);
+  const currentSelectionKey=selectionKey(selectedElements.map(e=>e.symbol));
+  const hasMatchingResult=resultMatchesSelection(synthesisResult,selectedElements.map(e=>e.symbol),allowedSymbols);
   
   // Notebook State
   const [savedResults, setSavedResults] = useState<SynthesisResult[]>([]);
@@ -141,29 +137,41 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
   const [chatInput, setChatInput] = useState('');
   const [isChatTyping, setIsChatTyping] = useState(false);
 
+  useEffect(()=>{setIsChatOpen(false);setChatInput("");setNotebookNotice("");},[currentSelectionKey]);
+
   // Load Notebook from LocalStorage on mount
   useEffect(() => {
-    const saved = localStorage.getItem('ptce_notebook');
-    if (saved) {
-      try {
-        setSavedResults(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to load notebook", e);
-      }
+    try {
+      setSavedResults(parseNotebook(localStorage.getItem('ptce_notebook')));
+    } catch {
+      setNotebookReadFailed(true);
+      setNotebookNotice('Notebook storage is unavailable or unreadable. Existing data was not changed.');
     }
   }, []);
 
+  const persistNotebook=(updated:SynthesisResult[])=>{
+    if(notebookReadFailed){setNotebookNotice('Cannot change an unreadable notebook; existing data was not changed.');return false;}
+    try {
+      localStorage.setItem('ptce_notebook', JSON.stringify(updated));
+      setSavedResults(updated);
+      return true;
+    } catch {
+      setNotebookNotice('Unable to save changes to this browser. Existing data was not changed.');
+      return false;
+    }
+  };
+
   const saveToNotebook = (result: SynthesisResult) => {
-    const entry = { ...result, id: crypto.randomUUID(), timestamp: Date.now() };
-    const updated = [entry, ...savedResults];
-    setSavedResults(updated);
-    localStorage.setItem('ptce_notebook', JSON.stringify(updated));
+    const {name,formula,description,useCase,type}=result;
+    if(savedResults.some(r=>r.name===name && r.formula===formula && r.description===description && r.useCase===useCase)){
+      setNotebookNotice('Already saved in this browser.'); return;
+    }
+    const entry = {name,formula,description,useCase,type,id:crypto.randomUUID(),timestamp:Date.now()};
+    if(persistNotebook([entry,...savedResults])) setNotebookNotice('Saved to your notebook in this browser.');
   };
 
   const deleteFromNotebook = (id: string) => {
-    const updated = savedResults.filter(r => r.id !== id);
-    setSavedResults(updated);
-    localStorage.setItem('ptce_notebook', JSON.stringify(updated));
+    if(persistNotebook(savedResults.filter(r=>r.id!==id))) setNotebookNotice('Artifact removed from your notebook.');
   };
 
   // --- Synthesis Logic ---
@@ -171,6 +179,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
       setIsSynthesizing(true);
       setSynthesisResult(null);
       setIsChatOpen(false); // Reset chat
+      setNotebookNotice("");
 
       const symbols = elementsToSynthesize.map(e => e.symbol).sort();
       const match = RECIPES.find(r => {
@@ -180,7 +189,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
 
       setAiError('');
       try {
-        if (match) setSynthesisResult({name:match.name,formula:match.formula,description:match.description,useCase:match.useCase,stability:match.stability,type:match.type as SynthesisResult['type']});
+        if (match) setSynthesisResult({name:match.name,formula:match.formula,description:match.description,useCase:match.useCase,type:match.type as SynthesisResult['type']});
         else setSynthesisResult(await synthesizeMolecule(elementsToSynthesize));
       } catch(error) {setAiError(error instanceof Error?error.message:'Synthesis unavailable. Try a built-in recipe.');}
       finally {setIsSynthesizing(false);}
@@ -188,14 +197,15 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
   };
 
   const handleSynthesize = () => {
-    if (selectedElements.length === 0 || isSynthesizing) return;
+    if (selectedElements.length < 2 || isSynthesizing) return;
     performSynthesis(selectedElements);
   };
 
   const handleWildCard = () => {
     if(isSynthesizing)return;
     const count = Math.floor(Math.random() * 3) + 2; 
-    const shuffled = [...ELEMENTS].sort(() => 0.5 - Math.random());
+    const shuffled = [...ELEMENTS];
+    for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
     const randomSelection = shuffled.slice(0, count);
     onSetElements(randomSelection);
     performSynthesis(randomSelection);
@@ -234,7 +244,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
 
   // --- Chat Logic ---
   const handleChatOpen = () => {
-      if (!synthesisResult) return;
+      if (!synthesisResult || !hasMatchingResult || isChatTyping) return;
       setIsChatOpen(true);
       setChatHistory([
           { role: 'model', content: `I am ${synthesisResult.name}. You may question my logic.` }
@@ -242,7 +252,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
   };
 
   const handleChatSend = async () => {
-      if (!chatInput.trim() || !synthesisResult || isChatTyping) return;
+      if (!chatInput.trim() || !synthesisResult || !hasMatchingResult || isChatTyping) return;
       
       const userMsg: ChatMessage = { role: 'user', content: chatInput };
       const updatedHistory = [...chatHistory, userMsg];
@@ -259,8 +269,10 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
 
   return (
     <div className="flex flex-col gap-8 h-full">
-      <p className="text-xs text-black/60">Educational simulations, not clinical diagnoses. Ratings are illustrative, not validated measures. AI requests send selected elements, scenarios or recent roleplay messages; avoid private details.</p>
+      <p className="text-xs text-black/60">Illustrative learning exercises, not a validated taxonomy or clinical diagnosis. AI requests send selected elements, scenarios or recent roleplay messages; avoid private details.</p>
       {aiError && <p role="alert" className="text-sm text-red-700">{aiError}</p>}
+      {notebookNotice && <p role="status" className="text-sm text-black/70">{notebookNotice}</p>}
+      {notebookReadFailed && <p role="alert" className="text-sm text-red-700">Notebook data could not be loaded. To protect your existing entries, saving and deleting are disabled.</p>}
       {/* Main Container */}
       <div className="w-full flex-grow flex flex-col relative bg-white rounded-[32px] overflow-hidden shadow-2xl shadow-black/5 border border-black/5">
           
@@ -312,15 +324,15 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                               </div>
                               <p className="text-black/30 font-accent font-bold text-[10px] tracking-[0.3em] uppercase animate-pulse">Synthesizing Archetype...</p>
                           </motion.div>
-                      ) : synthesisResult ? (
+                      ) : synthesisResult && hasMatchingResult ? (
                           <motion.div key="result" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center text-center z-10 w-full relative">
                               
                               {/* Chat Interface Overlay */}
                               {isChatOpen && (
                                   <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="absolute inset-0 z-50 bg-white/98 backdrop-blur-xl rounded-2xl flex flex-col p-6 border border-black/5 shadow-2xl">
                                       <div className="flex justify-between items-center mb-6">
-                                          <h3 className="font-display text-xl">Interrogation</h3>
-                                          <button onClick={() => setIsChatOpen(false)} className="text-black/20 hover:text-black"><X size={20} /></button>
+                                          <h3 className="font-display text-xl">Fictional roleplay</h3>
+                                          <button aria-label="Close roleplay" onClick={() => setIsChatOpen(false)} className="text-black/20 hover:text-black"><X size={20} /></button>
                                       </div>
                                       <div className="flex-grow overflow-y-auto space-y-4 mb-6 pr-2 scrollbar-thin">
                                           {chatHistory.map((msg, i) => (
@@ -338,11 +350,12 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                             value={chatInput}
                                             onChange={(e) => setChatInput(e.target.value)}
                                             onKeyDown={(e) => e.key === 'Enter' && handleChatSend()}
+                                            maxLength={1000}
                                             placeholder="Question the logic..."
                                             className="flex-grow text-sm p-4 bg-[#f5f2ed] rounded-2xl focus:outline-none focus:ring-1 focus:ring-black/10"
                                             autoFocus
                                           />
-                                          <button onClick={handleChatSend} className="p-4 bg-black text-white rounded-2xl hover:bg-black/80 transition-colors"><Send size={18} /></button>
+                                          <button aria-label="Send message" disabled={!chatInput.trim() || isChatTyping} onClick={handleChatSend} className="p-4 bg-black text-white rounded-2xl hover:bg-black/80 transition-colors"><Send size={18} /></button>
                                       </div>
                                   </motion.div>
                               )}
@@ -354,6 +367,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                   
                                   <div className="space-y-6 text-left max-w-sm mx-auto">
                                       <p className="text-sm text-black/60 leading-relaxed text-center">{synthesisResult.description}</p>
+                                      <p className="text-xs text-black/60">Illustrative explanation and fictional example, not evidence that these mechanisms are present.</p>
                                       
                                       <div className="bg-[#f5f2ed] rounded-2xl p-6 border border-black/5">
                                            <p className="text-xs text-black/80 leading-relaxed italic text-center">
@@ -365,9 +379,10 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                   <div className="mt-8 flex gap-3 justify-center">
                                       <button 
                                         onClick={handleChatOpen}
+                                        disabled={isChatTyping}
                                         className="px-6 py-3 bg-black text-white text-[10px] font-accent font-bold uppercase tracking-widest rounded-full hover:bg-black/80 transition-all"
                                       >
-                                          Interrogate
+                                          Interrogate with AI
                                       </button>
                                       <button 
                                         onClick={() => saveToNotebook(synthesisResult)}
@@ -393,7 +408,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                        {selectedElements.length > 1 && (
                                          <button onClick={handleSynthesize} className="group relative flex items-center gap-3 px-10 py-4 bg-black text-white text-[11px] font-accent font-bold uppercase tracking-[0.2em] rounded-full shadow-2xl hover:scale-105 transition-all">
                                               <Zap size={16} />
-                                              <span>Simulate Logic</span>
+                                              <span>{RECIPES.some(r=>selectionKey(r.elements)===currentSelectionKey)? "Explore example" : "Explore with AI"}</span>
                                          </button>
                                        )}
                                    </div>
@@ -404,7 +419,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                       </div>
                                       <div>
                                           <p className="text-2xl font-display text-black">The Logic Ledger</p>
-                                          <p className="text-xs text-black/40 mt-2 leading-relaxed">Combine heuristic elements to document the ephemeral glass of institutional logic.</p>
+                                          <p className="text-xs text-black/40 mt-2 leading-relaxed">Select two to four cognitive elements to explore a possible interaction.</p>
                                       </div>
                                       
                                       <button 
@@ -412,7 +427,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                         className="mt-4 px-6 py-3 bg-white border border-black/10 text-black/40 text-[10px] font-accent font-bold uppercase tracking-widest rounded-full hover:text-black hover:border-black transition-all flex items-center gap-2"
                                       >
                                           <Dices size={14} />
-                                          Wild Card
+                                          Wild Card (AI)
                                       </button>
                                   </div>
                                )}
@@ -422,12 +437,12 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                </div>
 
                {/* Footer Controls */}
-               {(selectedElements.length > 0 || canUndo) && (
+               {(selectedElements.length > 0 || canUndo || canRedo) && (
                   <div className="px-8 py-6 border-t border-black/5 bg-[#f5f2ed]/30 flex justify-between items-center z-20">
                       <div className="flex items-center gap-4">
                           <div className="flex items-center gap-2 pr-4 border-r border-black/5">
-                             <button disabled={!canUndo} onClick={onUndo} className="p-2 text-black/20 hover:text-black disabled:opacity-10 transition-colors"><Undo2 size={16} /></button>
-                             <button disabled={!canRedo} onClick={onRedo} className="p-2 text-black/20 hover:text-black disabled:opacity-10 transition-colors"><Redo2 size={16} /></button>
+                             <button aria-label="Undo selection" disabled={!canUndo} onClick={onUndo} className="p-2 text-black/20 hover:text-black disabled:opacity-10 transition-colors"><Undo2 size={16} /></button>
+                             <button aria-label="Redo selection" disabled={!canRedo} onClick={onRedo} className="p-2 text-black/20 hover:text-black disabled:opacity-10 transition-colors"><Redo2 size={16} /></button>
                           </div>
                           <button disabled={selectedElements.length === 0} onClick={onClear} className="text-[10px] font-accent font-bold uppercase tracking-widest text-black/30 hover:text-black disabled:opacity-10 transition-colors">Reset</button>
                       </div>
@@ -447,8 +462,10 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                     <div className="relative">
                         <textarea
                             value={scenarioInput}
-                            onChange={(e) => setScenarioInput(e.target.value)}
-                            placeholder="Describe the path from heuristic to clarity..."
+                            onChange={(e) => {setScenarioInput(e.target.value);setDiagnosisResult(null);setAiError('');}}
+                            disabled={isDiagnosing}
+                            maxLength={2500}
+                            placeholder="Describe a decision, the behavior you observed, and the relevant context..."
                             className="w-full text-sm p-6 h-32 bg-[#f5f2ed] rounded-3xl focus:outline-none focus:ring-1 focus:ring-black/10 outline-none resize-none font-medium text-black placeholder:text-black/20 transition-all"
                         />
                         <button 
@@ -549,7 +566,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                           </div>
                                       </div>
                                       <button 
-                                        onClick={() => deleteFromNotebook(entry.id!)}
+                                        aria-label={`Delete ${entry.name}`} onClick={() => deleteFromNotebook(entry.id!)}
                                         className="text-black/10 hover:text-black transition-colors p-2"
                                       >
                                           <Trash2 size={18} />
@@ -560,6 +577,10 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                                   </p>
                                   <button 
                                     onClick={() => {
+                                        const parts=formulaSymbols(entry.formula,allowedSymbols);
+                                        if(!parts){setNotebookNotice('This saved formula cannot be loaded. Your notebook entry remains intact.');return;}
+                                        onSetElements(ELEMENTS.filter(e=>parts.includes(e.symbol)));
+                                        setIsChatOpen(false);
                                         setSynthesisResult(entry);
                                         setActiveTab('synthesis');
                                     }}
@@ -590,7 +611,7 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
                {RECIPES.map(recipe => (
                    <button 
                       key={recipe.id}
-                      onClick={() => loadPreset(recipe.id)}
+                      disabled={isSynthesizing} onClick={() => loadPreset(recipe.id)}
                       className="flex items-center justify-between p-6 rounded-3xl border border-black/5 bg-[#f5f2ed]/50 hover:bg-white hover:shadow-xl transition-all group text-left"
                    >
                       <div>
@@ -612,3 +633,4 @@ const ReactionChamber: React.FC<ReactionChamberProps> = ({
 };
 
 export default ReactionChamber;
+

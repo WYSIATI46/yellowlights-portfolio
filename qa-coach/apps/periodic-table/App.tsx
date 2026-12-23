@@ -43,7 +43,7 @@ const App: React.FC = () => {
   };
 
   const setElements = (elements: CognitiveElement[]) => {
-    handleSelectionChange(elements);
+    handleSelectionChange(elements.slice(0, 4));
   };
 
   const clearSelection = () => {
@@ -102,7 +102,7 @@ const App: React.FC = () => {
             
             <div className="space-y-6 text-lg text-black/70 leading-relaxed">
               <p>
-                <strong className="text-black font-semibold">What is this?</strong> An interactive mapping of cognitive vulnerabilities, visualizing the interplay between systemic load and individual choice performance. This tool helps you document the ephemeral glass of institutional logic.
+                <strong className="text-black font-semibold">What is this?</strong> An interactive learning map of cognitive biases and heuristics. The periodic table is a design metaphor, not a scientific taxonomy.
               </p>
               <p>
                 <strong className="text-black font-semibold">How it works:</strong> Click <strong>Begin</strong> to explore the interactive table. Select different cognitive elements to synthesize archetypes or explore possible mechanisms in scenarios in the Reaction Chamber.
@@ -155,12 +155,9 @@ const App: React.FC = () => {
             <div className="max-w-2xl">
                 <h2 className="text-4xl font-display mb-4">Behavioral Cartography</h2>
                 <p className="text-lg text-[#1a1a1a]/70 leading-relaxed text-balance">
-                    An interactive mapping of cognitive vulnerabilities, visualizing the interplay between systemic load and individual choice performance.
+                    Explore 16 cognitive mechanisms. Groupings and highlighted relationships are illustrative, not measured associations. Select two to four elements to explore how they might interact.
                 </p>
-                <div className="mt-6 flex gap-3">
-                  <span className="px-4 py-1.5 rounded-full bg-[#e5e5e1] text-[10px] font-accent font-bold uppercase tracking-wider">Science</span>
-                  <span className="px-4 py-1.5 rounded-full bg-[#e5e5e1] text-[10px] font-accent font-bold uppercase tracking-wider">UI</span>
-                </div>
+
             </div>
 
             {/* Table Container */}
@@ -203,6 +200,7 @@ const App: React.FC = () => {
                                         isSelected={isSelected}
                                         isRelated={isRelated}
                                         isDimmed={isDimmed}
+                                        selectionFull={selectedElements.length >= 4}
                                         onToggle={toggleElement}
                                         onHover={setHoveredElement}
                                      />
@@ -237,3 +235,4 @@ const App: React.FC = () => {
 };
 
 export default App;
+
