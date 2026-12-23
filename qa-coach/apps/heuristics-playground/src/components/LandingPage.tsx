@@ -18,7 +18,7 @@ export const LandingPage: React.FC<Props> = ({ onBegin }) => {
         
         <div className="space-y-6 text-text-ink/80 leading-relaxed mb-10">
           <p>
-            <strong className="text-text-ink font-bold">What is this?</strong> An interactive sandbox to experience cognitive biases firsthand. Cognitive biases are systematic patterns of deviation from norm or rationality in judgment.
+            <strong className="text-text-ink font-bold">What is this?</strong> An interactive sandbox for exploring judgment and decision-making. Heuristics can be useful shortcuts; cognitive biases describe systematic judgment patterns that may be misleading in some contexts.
           </p>
           
           <p>
@@ -26,7 +26,7 @@ export const LandingPage: React.FC<Props> = ({ onBegin }) => {
           </p>
           
           <p>
-            <strong className="text-text-ink font-bold">The Goal:</strong> By experiencing these biases yourself, you can learn to recognize them in your own thinking and make better decisions.
+            <strong className="text-text-ink font-bold">The Goal:</strong> Explore common mechanisms and ways to check your reasoning. These exercises are educational illustrations, not diagnostic tests.
           </p>
         </div>
 

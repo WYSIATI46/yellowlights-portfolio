@@ -1,314 +1,249 @@
-import { ChoiceOption, GenericChoiceConfig } from '../types';
+import type { GenericChoiceConfig } from '../types';
 
+// These are illustrative scenarios, not participant datasets or diagnostic instruments.
 export const experimentConfigs: Record<string, GenericChoiceConfig> = {
-  'confirmation': {
-    setupTitle: 'The Research Phase',
-    setupText: 'You strongly believe that drinking coffee is good for your health. You are doing research for an article. Which of these two studies are you more likely to read first?',
-    options: [
-      { id: 'pro', label: '"10 Hidden Health Benefits of Coffee"', researchPercentage: 85 },
-      { id: 'con', label: '"The Dangerous Side Effects of Caffeine"', researchPercentage: 15 }
-    ],
-    resultTitle: 'The Filter',
-    resultText: (choice) => choice === 'pro' ? 'You chose the article that confirms your existing belief.' : 'You chose the dissenting article, which is rare!',
-    mechanismTitle: 'Confirmation Bias',
-    mechanismText: 'We naturally seek out, interpret, and remember information that confirms our pre-existing beliefs, while ignoring or dismissing information that contradicts them. It takes less cognitive effort to agree than to update our worldview.',
-    countermeasureTitle: 'Seek Disconfirmation',
-    countermeasureText: 'Actively search for the strongest arguments against your beliefs. Ask yourself: "What would it take to prove me wrong?"'
+  "confirmation": {
+    setupTitle: "The Research Phase",
+    setupText: "You think coffee improves health. Two fictional studies reach different conclusions. Which would you read first?",
+    options: [{"id":"pro","label":"A study reporting benefits"},{"id":"con","label":"A study reporting harms"},{"id":"both","label":"Both, checking their methods"}],
+    resultTitle: "Selective evidence",
+    mechanismTitle: "Confirmation Bias",
+    mechanismText: "People can favor evidence that supports existing beliefs, including in how they search for and interpret information.",
+    countermeasureTitle: "Seek disconfirmation",
+    countermeasureText: "Look for credible evidence on both sides. Ask what evidence would change your mind.",
+    resultText: () => "The order in which you seek evidence can affect what you learn. A single reading choice does not establish bias."
   },
-  'availability': {
-    setupTitle: 'Assessing Risk',
-    setupText: 'Which of the following causes more deaths globally each year?',
-    options: [
-      { id: 'shark', label: 'Shark Attacks', researchPercentage: 80 },
-      { id: 'coconut', label: 'Falling Coconuts', researchPercentage: 20 }
-    ],
-    resultTitle: 'The Recall Trap',
-    resultText: (choice) => choice === 'shark' ? 'Like most people, you chose sharks. But falling coconuts cause roughly 150 deaths a year, while sharks cause about 5.' : 'You chose coconuts! You avoided the availability heuristic.',
-    mechanismTitle: 'Availability Heuristic',
-    mechanismText: 'We judge the frequency or likelihood of an event by how easily examples come to mind. Shark attacks are highly publicized and terrifying, making them easy to recall, so we overestimate their frequency.',
-    countermeasureTitle: 'Look at the Base Rates',
-    countermeasureText: 'When assessing risk, ignore the vividness of the stories you remember. Look up the actual statistical probabilities (base rates).'
+  "availability": {
+    setupTitle: "Assessing risk",
+    setupText: "Two equally large fictional towns have the same observation period. One widely publicized incident type appears in the news every day; another rarely receives coverage. Which do you think caused more incidents?",
+    options: [{"id":"vivid","label":"The widely reported type"},{"id":"quiet","label":"The rarely reported type"},{"id":"unknown","label":"Cannot tell from coverage"}],
+    resultTitle: "Visibility is not frequency",
+    mechanismTitle: "Availability Heuristic",
+    mechanismText: "Ease of recalling examples can influence judgments of frequency. Accessibility can be informative, but may be distorted by publicity or recent experiences.",
+    countermeasureTitle: "Check the denominator",
+    countermeasureText: "Compare actual incident counts and comparable populations over the same period.",
+    resultText: () => "In this invented example, the incident counts could be 2 and 20 respectively. News coverage alone does not reveal either count."
   },
-  'sunk-cost': {
-    setupTitle: 'The Movie Ticket',
-    setupText: 'You bought a $20 non-refundable ticket to a movie. After 30 minutes, you realize the movie is absolutely terrible. What do you do?',
-    options: [
-      { id: 'stay', label: 'Stay and watch the rest', researchPercentage: 70 },
-      { id: 'leave', label: 'Leave the theater', researchPercentage: 30 }
-    ],
-    resultTitle: 'The Investment Trap',
-    resultText: (choice) => choice === 'stay' ? 'You chose to stay, suffering through the movie because you already paid.' : 'You chose to leave, cutting your losses!',
-    mechanismTitle: 'Sunk Cost Fallacy',
-    mechanismText: 'We factor past, unrecoverable investments (time, money, effort) into our current decisions. We stay in bad movies, bad investments, and bad relationships because we don\'t want to feel like we "wasted" our initial investment.',
-    countermeasureTitle: 'The Clean Slate',
-    countermeasureText: 'Ask yourself: "If I hadn\'t already invested in this, would I choose to do it right now?" If the answer is no, walk away.'
+  "sunk-cost": {
+    setupTitle: "The Movie Ticket",
+    setupText: "You bought a non-refundable $20 movie ticket. After 30 minutes, you find the movie unenjoyable. What would you do?",
+    options: [{"id":"stay","label":"Stay for the rest"},{"id":"leave","label":"Leave and do something else"}],
+    resultTitle: "Past cost, future choice",
+    mechanismTitle: "Sunk Cost Fallacy",
+    mechanismText: "Irrecoverable investment can influence choices even when it should not affect the prospective costs and benefits.",
+    countermeasureTitle: "Compare future options",
+    countermeasureText: "If the ticket cost were already gone, which option would have the best remaining consequences?",
+    resultText: () => "The ticket price is unrecoverable either way. What matters now is the remaining enjoyment, time and any costs of leaving. Staying could still be reasonable."
   },
-  'halo': {
-    setupTitle: 'The Interview',
-    setupText: 'You are interviewing a candidate who is exceptionally well-dressed, charismatic, and physically attractive. Without seeing their test scores, how would you rate their technical competence?',
-    options: [
-      { id: 'high', label: 'Highly Competent', researchPercentage: 82 },
-      { id: 'avg', label: 'Average Competence', researchPercentage: 18 }
-    ],
-    resultTitle: 'The Glow',
-    resultText: (choice) => 'We tend to let one positive trait influence our overall judgment of a person.',
-    mechanismTitle: 'Halo Effect',
-    mechanismText: 'An observer\'s overall impression of a person influences their feelings about that person\'s specific character traits. If they are attractive or likable, we unconsciously assume they are also smart, reliable, and competent.',
-    countermeasureTitle: 'Separate the Traits',
-    countermeasureText: 'Evaluate specific traits independently. Use standardized rubrics for interviews and grading to prevent overall impressions from bleeding into specific assessments.'
+  "halo": {
+    setupTitle: "The Interview",
+    setupText: "A candidate is charming and well-dressed. You have not yet reviewed their work sample. How do you assess their technical competence?",
+    options: [{"id":"high","label":"Assume high competence"},{"id":"avg","label":"Assume average competence"},{"id":"unknown","label":"Reserve judgment"}],
+    resultTitle: "Separate the evidence",
+    mechanismTitle: "Halo Effect",
+    mechanismText: "An overall favorable or unfavorable impression can spill over into judgments of separate attributes.",
+    countermeasureTitle: "Separate the traits",
+    countermeasureText: "Assess each relevant skill with the same rubric and evidence before forming an overall judgment.",
+    resultText: () => "A positive impression is not sufficient evidence of technical ability. Relevant work samples and structured criteria can reveal more."
   },
-  'dunning-kruger': {
-    setupTitle: 'Self-Assessment',
-    setupText: 'Compared to the average driver on the road, how would you rate your own driving ability?',
-    options: [
-      { id: 'above', label: 'Above Average', researchPercentage: 88 },
-      { id: 'average', label: 'Average', researchPercentage: 10 },
-      { id: 'below', label: 'Below Average', researchPercentage: 2 }
-    ],
-    resultTitle: 'The Confidence Gap',
-    resultText: (choice) => 'Statistically, it is impossible for 88% of people to be "above average".',
-    mechanismTitle: 'Dunning-Kruger Effect',
-    mechanismText: 'People with low ability at a task overestimate their ability. They lack the metacognitive skills to recognize their own incompetence. Conversely, highly competent people often underestimate their relative ability, assuming tasks are easy for everyone.',
-    countermeasureTitle: 'Seek Objective Feedback',
-    countermeasureText: 'Don\'t rely on self-assessment. Test your skills objectively and seek blunt feedback from experts.'
+  "dunning-kruger": {
+    setupTitle: "The Confidence Gap",
+    setupText: "A new analyst finishes a task and estimates that their score is near the top of the group, but no results have been released. What can you conclude?",
+    options: [{"id":"over","label":"They are overestimating"},{"id":"accurate","label":"They are probably accurate"},{"id":"unknown","label":"We need their actual result"}],
+    resultTitle: "Confidence needs a benchmark",
+    mechanismTitle: "Dunning–Kruger Effect",
+    mechanismText: "Some studies report larger self-assessment errors among lower performers. Statistical effects can also produce this pattern; the underlying explanation remains debated.",
+    countermeasureTitle: "Seek objective feedback",
+    countermeasureText: "Record an estimate before a task, then compare it with measured performance across many tasks.",
+    reference: {"label":"Gignac & Zajenkowski (2020); statistical explanations are debated","url":"https://www.sciencedirect.com/science/article/abs/pii/S0160289620300271"},
+    resultText: () => "An estimate alone cannot establish miscalibration or low ability. Compare the estimate with independently scored performance."
   },
-  'hindsight': {
-    setupTitle: 'The Prediction',
-    setupText: 'Think of a recent unpredictable event (like a sports upset or a sudden market crash). Looking back, do you feel like you "knew it was going to happen all along"?',
-    options: [
-      { id: 'yes', label: 'Yes, the signs were obvious', researchPercentage: 78 },
-      { id: 'no', label: 'No, it was truly a surprise', researchPercentage: 22 }
-    ],
-    resultTitle: 'The 20/20 Vision',
-    resultText: (choice) => 'Once we know the outcome, our brains rewire our memories to make the event seem inevitable.',
-    mechanismTitle: 'Hindsight Bias',
-    mechanismText: 'Also known as the "I-knew-it-all-along" phenomenon. After an event has occurred, we see it as having been predictable, despite there having been little or no objective basis for predicting it.',
-    countermeasureTitle: 'Keep a Decision Journal',
-    countermeasureText: 'Write down your predictions and the reasoning behind them *before* events unfold. Reviewing this journal will quickly cure you of hindsight bias.'
+  "hindsight": {
+    setupTitle: "The Prediction",
+    setupText: "Think of an unexpected event. After learning the outcome, you feel you would have predicted it. How would you check that impression?",
+    options: [{"id":"memory","label":"Recall how I felt beforehand"},{"id":"record","label":"Check a prediction recorded beforehand"}],
+    resultTitle: "Outcome knowledge matters",
+    mechanismTitle: "Hindsight Bias",
+    mechanismText: "Knowing an outcome can make it seem more foreseeable than it was before the event.",
+    countermeasureTitle: "Keep a decision journal",
+    countermeasureText: "Record predictions and reasons in advance, then compare them with outcomes.",
+    resultText: () => "A contemporaneous record provides stronger evidence of what you expected before learning the outcome."
   },
-  'fundamental-attribution': {
-    setupTitle: 'The Late Colleague',
-    setupText: 'A coworker arrives 20 minutes late to an important meeting. What is your immediate assumption about why they are late?',
-    options: [
-      { id: 'internal', label: 'They are disorganized and disrespectful', researchPercentage: 75 },
-      { id: 'external', label: 'They probably hit terrible traffic', researchPercentage: 25 }
-    ],
-    resultTitle: 'The Blame Game',
-    resultText: (choice) => 'We tend to blame people\'s character for their mistakes, while blaming circumstances for our own.',
-    mechanismTitle: 'Fundamental Attribution Error',
-    mechanismText: 'We over-emphasize personality-based explanations for behaviors observed in others, while under-emphasizing situational explanations. If I am late, it\'s traffic. If you are late, you are irresponsible.',
-    countermeasureTitle: 'Assume Positive Intent',
-    countermeasureText: 'When someone makes a mistake, ask yourself: "What situational factors could have caused a reasonable person to do this?"'
+  "fundamental-attribution": {
+    setupTitle: "The Late Colleague",
+    setupText: "A coworker arrives 20 minutes late. You do not know why. Which explanation comes to mind?",
+    options: [{"id":"internal","label":"They are disorganized"},{"id":"external","label":"Travel delays"},{"id":"unknown","label":"I need more information"}],
+    resultTitle: "Multiple explanations",
+    mechanismTitle: "Fundamental Attribution Error",
+    mechanismText: "When explaining others’ behavior, people may overemphasize dispositional causes relative to situational factors. Context matters.",
+    countermeasureTitle: "Consider alternatives",
+    countermeasureText: "Ask what information would distinguish a situational explanation from a personal tendency.",
+    resultText: () => "Neither explanation follows from lateness alone. Consider circumstances and behavior patterns before concluding."
   },
-  'endowment': {
-    setupTitle: 'The Coffee Mug',
-    setupText: 'You are given a nice coffee mug for free. A few minutes later, someone offers to buy it from you. Which price is closer to what you would demand?',
-    options: [
-      { id: 'high', label: '$10 (I own it now)', researchPercentage: 85 },
-      { id: 'low', label: '$3 (What I would pay for it)', researchPercentage: 15 }
-    ],
-    resultTitle: 'The Ownership Premium',
-    resultText: (choice) => 'Simply owning an object makes it seem more valuable to us.',
-    mechanismTitle: 'Endowment Effect',
-    mechanismText: 'We demand much more to give up an object than we would be willing to pay to acquire it. Ownership creates a psychological attachment, and losing the object feels like a loss (tying into Loss Aversion).',
-    countermeasureTitle: 'The Outsider Perspective',
-    countermeasureText: 'If you are struggling to sell or get rid of something, ask: "If I didn\'t already own this, how much would I pay to buy it today?"'
+  "endowment": {
+    setupTitle: "The Coffee Mug",
+    setupText: "Imagine receiving a mug as a gift. You would have paid $3 for it before receiving it. What would be your minimum selling price now?",
+    options: [{"id":"same","label":"$3"},{"id":"more","label":"$10"},{"id":"keep","label":"I would rather keep it"}],
+    resultTitle: "Ownership and valuation",
+    mechanismTitle: "Endowment Effect",
+    mechanismText: "In some contexts, ownership is associated with a gap between willingness to accept and willingness to pay.",
+    countermeasureTitle: "Compare valuations",
+    countermeasureText: "Ask what you would pay to replace the item today; consider practical reasons for any difference.",
+    resultText: () => "A higher selling price than buying price is consistent with an ownership effect, but attachment, transaction costs or changed preferences can also explain it."
   },
-  'status-quo': {
-    setupTitle: 'The Inheritance',
-    setupText: 'You inherit $10,000 that is currently invested in a low-yield, moderate-risk mutual fund. What do you do with it?',
-    options: [
-      { id: 'keep', label: 'Leave it where it is', researchPercentage: 82 },
-      { id: 'move', label: 'Move it to a better performing fund', researchPercentage: 18 }
-    ],
-    resultTitle: 'The Path of Least Resistance',
-    resultText: (choice) => 'Most people stick with the default option, even if it is suboptimal.',
-    mechanismTitle: 'Status Quo Bias',
-    mechanismText: 'We prefer the current state of affairs. Any change from that baseline is perceived as a loss. This is why default options (like organ donation opt-outs or default retirement contributions) are so incredibly powerful.',
-    countermeasureTitle: 'Zero-Based Decision Making',
-    countermeasureText: 'Pretend you don\'t have the current setup. If you had $10,000 in cash right now, where would you put it? Do that.'
+  "status-quo": {
+    setupTitle: "The Default Workflow",
+    setupText: "Your team inherits an existing scheduling tool. A different tool may offer similar features, at similar cost. What do you do?",
+    options: [{"id":"keep","label":"Keep the current tool"},{"id":"compare","label":"Compare both using the same criteria"}],
+    resultTitle: "The default is not a verdict",
+    mechanismTitle: "Status Quo Bias",
+    mechanismText: "People can favor an existing or default option beyond what its practical benefits and switching costs justify.",
+    countermeasureTitle: "Compare from a neutral starting point",
+    countermeasureText: "Assess each choice as if it were not already the default, then account for real switching costs.",
+    resultText: () => "Keeping the current tool might be sensible because switching has costs. Compare the alternatives before choosing."
   },
-  'bandwagon': {
-    setupTitle: 'The New Tech',
-    setupText: 'A new social media app launches. You don\'t really see the point of it. But then you hear that 90% of your friends have joined. Do you create an account?',
-    options: [
-      { id: 'yes', label: 'Yes, I should see what it is about', researchPercentage: 80 },
-      { id: 'no', label: 'No, I still don\'t need it', researchPercentage: 20 }
-    ],
-    resultTitle: 'The Crowd Pull',
-    resultText: (choice) => 'The popularity of a belief or action increases the likelihood of others adopting it.',
-    mechanismTitle: 'Bandwagon Effect',
-    mechanismText: 'We do or believe things because many other people do or believe the same. It\'s a heuristic that assumes "if everyone is doing it, it must be right," which saves us the effort of evaluating it ourselves.',
-    countermeasureTitle: 'The Isolation Test',
-    countermeasureText: 'Ask yourself: "If nobody else was doing this, would I still want to do it?"'
+  "bandwagon": {
+    setupTitle: "The New Tech",
+    setupText: "A new messaging app does not seem useful to you. In this fictional scenario, 90% of your friends have joined. Would you join?",
+    options: [{"id":"yes","label":"Join"},{"id":"no","label":"Do not join"},{"id":"review","label":"Assess my actual use case"}],
+    resultTitle: "Popularity and usefulness",
+    mechanismTitle: "Bandwagon Effect",
+    mechanismText: "Other people’s choices can influence preferences, sometimes through social proof or conformity. In networks, popularity can also create genuine value.",
+    countermeasureTitle: "Evaluate both signals",
+    countermeasureText: "Ask which benefits come from others using the app and whether those benefits meet your own needs.",
+    resultText: () => "Popularity may be relevant if you want to communicate with friends. It does not establish every other benefit of an app."
   },
-  'decoy': {
-    setupTitle: 'The Movie Theater Popcorn',
-    setupText: 'You are at the movies and want popcorn. Which option do you choose?',
-    options: [
-      { id: 'small', label: 'Small: $3.00', researchPercentage: 15 },
-      { id: 'medium', label: 'Medium: $6.50', researchPercentage: 5 },
-      { id: 'large', label: 'Large: $7.00', researchPercentage: 80 }
-    ],
-    resultTitle: 'The Asymmetric Dominance',
-    resultText: (choice) => 'The Medium option is a "decoy". It exists solely to make the Large option look like a great deal.',
-    mechanismTitle: 'Decoy Effect',
-    mechanismText: 'Preferences for either of two options change asymmetrically when a third, clearly inferior option is presented. The decoy makes the target option look like a bargain by comparison.',
-    countermeasureTitle: 'Focus on Absolute Value',
-    countermeasureText: 'Ignore the comparisons. Ask yourself: "Do I actually want a Large popcorn, and is it worth $7 to me?"'
+  "decoy": {
+    setupTitle: "The Storage Plans",
+    setupText: "Choose a fictional monthly storage plan.",
+    options: [{"id":"small","label":"50 GB · $6"},{"id":"decoy","label":"90 GB · $11"},{"id":"large","label":"100 GB · $10"}],
+    resultTitle: "The comparison",
+    mechanismTitle: "Decoy Effect",
+    mechanismText: "Adding an option dominated by one alternative but not another can shift relative preferences toward the dominating option.",
+    countermeasureTitle: "Check the original alternatives",
+    countermeasureText: "Remove the dominated option and compare the remaining plans against your actual storage needs.",
+    resultText: () => "The 90 GB option costs more and offers less than the 100 GB option. Its presence may affect the comparison, but we cannot infer that from one choice."
   },
-  'survivorship': {
-    setupTitle: 'The Secret to Success',
-    setupText: 'You want to build a billion-dollar startup. You read the biographies of Bill Gates, Steve Jobs, and Mark Zuckerberg. What do you conclude is the secret?',
-    options: [
-      { id: 'dropout', label: 'Drop out of college and take risks', researchPercentage: 65 },
-      { id: 'luck', label: 'A mix of skill, timing, and extreme luck', researchPercentage: 35 }
-    ],
-    resultTitle: 'The Invisible Graveyard',
-    resultText: (choice) => 'We focus on the winners and ignore the thousands of people who dropped out of college and failed.',
-    mechanismTitle: 'Survivorship Bias',
-    mechanismText: 'We concentrate on the people or things that "survived" some process and inadvertently overlook those that didn\'t because of their lack of visibility. This leads to false conclusions about causality.',
-    countermeasureTitle: 'Look for the Failures',
-    countermeasureText: 'Whenever you study success, actively seek out the failures who did the exact same things. What separates them is often just luck.'
+  "survivorship": {
+    setupTitle: "The Secret to Success",
+    setupText: "You read profiles of three successful founders who left university early. What conclusion does that sample support?",
+    options: [{"id":"dropout","label":"Leaving university causes startup success"},{"id":"unknown","label":"We need outcomes for unsuccessful founders too"}],
+    resultTitle: "The missing outcomes",
+    mechanismTitle: "Survivorship Bias",
+    mechanismText: "Filtering on a successful outcome can hide cases that failed, producing misleading conclusions about what caused success.",
+    countermeasureTitle: "Look for the missing cases",
+    countermeasureText: "Compare people who made similar choices but had different outcomes, using a clear reference class.",
+    resultText: () => "A sample selected for success cannot establish that dropping out increases the chance of success."
   },
-  'optimism': {
-    setupTitle: 'Future Planning',
-    setupText: 'Statistically, about 40-50% of marriages end in divorce. When you get married, what do you estimate your own chances of divorce are?',
-    options: [
-      { id: 'zero', label: '0% - It won\'t happen to me', researchPercentage: 85 },
-      { id: 'avg', label: '40% - I am average', researchPercentage: 15 }
-    ],
-    resultTitle: 'The Rose-Colored Glasses',
-    resultText: (choice) => 'We consistently believe we are less at risk of negative events than others.',
-    mechanismTitle: 'Optimism Bias',
-    mechanismText: 'We believe that we are more likely to experience positive events and less likely to experience negative events compared to others. This keeps us motivated, but leads to poor risk assessment.',
-    countermeasureTitle: 'The Pre-Mortem',
-    countermeasureText: 'Before a big project or decision, imagine it is one year later and it was a complete disaster. Write down all the reasons why it failed, then plan against them.'
+  "optimism": {
+    setupTitle: "Future Planning",
+    setupText: "A fictional reference class shows that 40 of 100 comparable projects ran late. Your new project seems well planned. What probability would you initially assign to running late?",
+    options: [{"id":"low","label":"5%"},{"id":"base","label":"40%, then update with evidence"},{"id":"high","label":"70%"}],
+    resultTitle: "The outside view",
+    mechanismTitle: "Optimism Bias",
+    mechanismText: "Optimistic expectations can lead to underestimating adverse outcomes in some circumstances. Confidence may be justified when relevant evidence supports it.",
+    countermeasureTitle: "Use a pre-mortem",
+    countermeasureText: "Start from comparable outcomes, identify how your project differs and imagine how delays could occur.",
+    resultText: () => "The historical rate is 40% in this invented dataset. Your project may differ, but a large adjustment should have supporting evidence."
   },
-  'base-rate': {
-    setupTitle: 'The Personality Profile',
-    setupText: 'Tom is very shy and withdrawn, invariably helpful, but with little interest in people. Is Tom more likely to be a librarian or a salesperson?',
-    options: [
-      { id: 'librarian', label: 'Librarian', researchPercentage: 85 },
-      { id: 'sales', label: 'Salesperson', researchPercentage: 15 }
-    ],
-    resultTitle: 'Ignoring the Math',
-    resultText: (choice) => 'Most people say Librarian because the description matches the stereotype. But there are roughly 100x more salespeople than librarians in the world.',
-    mechanismTitle: 'Base Rate Fallacy',
-    mechanismText: 'We tend to ignore general statistical information (base rates) in favor of specific, descriptive information. Even if a salesperson is rarely shy, the sheer number of salespeople makes it statistically more likely Tom is one.',
-    countermeasureTitle: 'Start with the Base Rate',
-    countermeasureText: 'Before looking at the specific details of a case, ask: "What is the overall probability of this happening in the general population?"'
+  "base-rate": {
+    setupTitle: "The Personality Profile",
+    setupText: "In a fictional group, 100 people are librarians and 900 are salespeople. Half the librarians and one in ten salespeople are shy. A randomly selected shy person is more likely to be which?",
+    options: [{"id":"librarian","label":"Librarian"},{"id":"sales","label":"Salesperson"}],
+    resultTitle: "Count the cases",
+    mechanismTitle: "Base Rate Neglect",
+    mechanismText: "Descriptive evidence can overshadow prior frequencies. Here both the prevalence and the likelihood of the description matter.",
+    countermeasureTitle: "Combine the evidence",
+    countermeasureText: "Use natural frequencies or Bayes’ rule to combine base rates and the diagnostic information.",
+    resultText: () => "There are 50 shy librarians and 90 shy salespeople. Of the 140 shy people, 90 are salespeople (about 64%). These are invented counts, not occupational statistics."
   },
-  'recency': {
-    setupTitle: 'The Memory Test',
-    setupText: 'Imagine I read you a list of 20 random words. Which words are you most likely to remember?',
-    options: [
-      { id: 'end', label: 'The last few words I heard', researchPercentage: 75 },
-      { id: 'middle', label: 'The words in the middle', researchPercentage: 25 }
-    ],
-    resultTitle: 'The Freshness Effect',
-    resultText: (choice) => 'Information presented last is remembered best.',
-    mechanismTitle: 'Recency Effect',
-    mechanismText: 'We have better recall for items at the end of a list than for items in the middle. These items are still sitting in our short-term working memory when we are asked to recall them.',
-    countermeasureTitle: 'Reorder Information',
-    countermeasureText: 'When evaluating a long presentation or list of candidates, consciously review the ones in the middle, as your brain will naturally favor the last one you saw.'
+  "recency": {
+    setupTitle: "The Memory Test",
+    setupText: "Imagine hearing a list of 20 unrelated words and immediately recalling as many as possible. Which portion might be easier to remember?",
+    options: [{"id":"end","label":"The last few words"},{"id":"middle","label":"The middle words"}],
+    resultTitle: "Order and recall",
+    mechanismTitle: "Recency Effect",
+    mechanismText: "Recent items may be more accessible during immediate recall. Delay and intervening tasks can change the effect.",
+    countermeasureTitle: "Revisit all information",
+    countermeasureText: "When reviewing a sequence, use notes or a checklist rather than relying on what comes most readily to mind.",
+    resultText: () => "Immediate free recall often exhibits a recency effect. This question is about your expectation, not a measurement of your memory."
   },
-  'primacy': {
-    setupTitle: 'First Impressions',
-    setupText: 'You meet two people. Person A is described as "Intelligent, industrious, impulsive, critical, stubborn, envious." Person B is "Envious, stubborn, critical, impulsive, industrious, intelligent." Who do you like more?',
-    options: [
-      { id: 'a', label: 'Person A', researchPercentage: 80 },
-      { id: 'b', label: 'Person B', researchPercentage: 20 }
-    ],
-    resultTitle: 'The Anchor of First Impressions',
-    resultText: (choice) => 'The lists are identical, just reversed. But the first traits set the tone for how we interpret the rest.',
-    mechanismTitle: 'Primacy Effect',
-    mechanismText: 'We have better recall and give more weight to items at the beginning of a list. The first pieces of information we receive act as an anchor, coloring our interpretation of everything that follows.',
-    countermeasureTitle: 'Delay Judgment',
-    countermeasureText: 'Force yourself to withhold judgment until you have seen all the information, not just the introduction.'
+  "primacy": {
+    setupTitle: "First Impressions",
+    setupText: "Two fictional profiles contain the same traits in reverse order: A is intelligent, industrious, impulsive, critical; B is critical, impulsive, industrious, intelligent. Which makes a stronger first impression?",
+    options: [{"id":"a","label":"Profile A"},{"id":"b","label":"Profile B"},{"id":"equal","label":"Neither"}],
+    resultTitle: "Identical information, different order",
+    mechanismTitle: "Primacy Effect",
+    mechanismText: "Information encountered early can receive disproportionate weight in some memory and impression-formation tasks.",
+    countermeasureTitle: "Delay judgment",
+    countermeasureText: "Review every trait or piece of evidence before assigning an overall evaluation.",
+    resultText: () => "Both profiles contain the same traits. Your choice may reflect how order influences an impression, but it does not measure a personal bias."
   },
-  'frequency-illusion': {
-    setupTitle: 'The New Car',
-    setupText: 'You just bought a distinctive yellow car. What happens the next day?',
-    options: [
-      { id: 'see', label: 'You see yellow cars everywhere', researchPercentage: 90 },
-      { id: 'nothing', label: 'Nothing changes', researchPercentage: 10 }
-    ],
-    resultTitle: 'The Baader-Meinhof Phenomenon',
-    resultText: (choice) => 'The number of yellow cars didn\'t increase; your brain just started noticing them.',
-    mechanismTitle: 'Frequency Illusion',
-    mechanismText: 'When you learn something new or acquire something, you suddenly start seeing it everywhere. It\'s a combination of selective attention (you are looking out for it) and confirmation bias (you remember seeing it).',
-    countermeasureTitle: 'Trust the Data, Not Your Eyes',
-    countermeasureText: 'When you feel like a trend is suddenly everywhere, look for actual statistical data before assuming the world has changed.'
+  "frequency-illusion": {
+    setupTitle: "The New Car",
+    setupText: "You buy a distinctive yellow car. The next day, you notice many more yellow cars. What explains this?",
+    options: [{"id":"see","label":"I may be paying closer attention"},{"id":"trend","label":"The number of yellow cars must have increased"},{"id":"unknown","label":"Either could be true"}],
+    resultTitle: "Attention is not incidence",
+    mechanismTitle: "Frequency Illusion",
+    mechanismText: "After encountering something new or personally relevant, selective attention may make it seem more common.",
+    countermeasureTitle: "Check comparable counts",
+    countermeasureText: "Compare observations drawn from the same places and periods before concluding that a trend has changed.",
+    resultText: () => "Increased noticing can occur without an actual change in prevalence. You need comparable counts to distinguish the possibilities."
   },
-  'false-consensus': {
-    setupTitle: 'The Pizza Debate',
-    setupText: 'Do you like pineapple on pizza? Whatever your answer is, what percentage of the population do you think agrees with you?',
-    options: [
-      { id: 'majority', label: 'The majority of people agree with me', researchPercentage: 75 },
-      { id: 'minority', label: 'I am in the minority', researchPercentage: 25 }
-    ],
-    resultTitle: 'The Echo Chamber',
-    resultText: (choice) => 'We assume our own preferences are the norm.',
-    mechanismTitle: 'False Consensus Effect',
-    mechanismText: 'We overestimate the extent to which other people share our beliefs, attitudes, and behaviors. We surround ourselves with similar people, which reinforces the illusion that "everyone thinks like this."',
-    countermeasureTitle: 'Assume You Are Weird',
-    countermeasureText: 'Remember that your perspective is a sample size of one. Always seek out opposing viewpoints to gauge true public opinion.'
+  "false-consensus": {
+    setupTitle: "The Pizza Debate",
+    setupText: "Think about your opinion on pineapple pizza. Without survey data, how confident are you that most other people share it?",
+    options: [{"id":"majority","label":"Very confident"},{"id":"minority","label":"Not very confident"},{"id":"unknown","label":"I would need a representative survey"}],
+    resultTitle: "Your view is not a survey",
+    mechanismTitle: "False Consensus Effect",
+    mechanismText: "People may overestimate how widely their own views or choices are shared, especially when their social circles are similar.",
+    countermeasureTitle: "Seek broader evidence",
+    countermeasureText: "Compare your intuition with a representative survey rather than assuming your network reflects the population.",
+    resultText: () => "Your preference alone cannot establish what the population believes. A representative sample is needed to check your estimate."
   },
-  'actor-observer': {
-    setupTitle: 'The Traffic Incident',
-    setupText: 'You cut someone off in traffic because you are rushing to the hospital. Later, someone cuts you off. Why did they do it?',
-    options: [
-      { id: 'jerk', label: 'Because they are a reckless jerk', researchPercentage: 85 },
-      { id: 'hurry', label: 'They must be in an emergency too', researchPercentage: 15 }
-    ],
-    resultTitle: 'The Double Standard',
-    resultText: (choice) => 'We judge ourselves by our circumstances, but others by their character.',
-    mechanismTitle: 'Actor-Observer Bias',
-    mechanismText: 'We attribute our own actions to external, situational causes ("I was stressed"), while attributing other people\'s identical behaviors to internal, character causes ("They are a bad person").',
-    countermeasureTitle: 'Flip the Script',
-    countermeasureText: 'When someone does something wrong, imagine you did the exact same thing. What situational factors would you use to excuse your own behavior?'
+  "actor-observer": {
+    setupTitle: "The Traffic Incident",
+    setupText: "You make an abrupt lane change because you are rushing. Later another driver does the same. What explanations would you consider?",
+    options: [{"id":"jerk","label":"Their personality"},{"id":"hurry","label":"Their circumstances"},{"id":"both","label":"Both, for both drivers"}],
+    resultTitle: "Check the double standard",
+    mechanismTitle: "Actor–Observer Bias",
+    mechanismText: "The classic hypothesis proposes different explanations for our own and others’ actions. A large meta-analysis found no general asymmetry across situations, so treat it as a contextual possibility.",
+    countermeasureTitle: "Flip the perspective",
+    countermeasureText: "Ask whether you are using different explanations for the same behavior and what evidence would justify that.",
+    reference: {"label":"Malle (2006), meta-analysis of 173 studies","url":"https://pubmed.ncbi.nlm.nih.gov/17073526/"},
+    resultText: () => "Without more evidence, either person may have personal or situational reasons. Apply comparable standards to both."
   },
-  'in-group': {
-    setupTitle: 'The Coin Toss',
-    setupText: 'You are randomly assigned to the "Blue Team" by a coin toss. You are given $10 to distribute to strangers. Who gets more?',
-    options: [
-      { id: 'blue', label: 'Strangers on the Blue Team', researchPercentage: 80 },
-      { id: 'red', label: 'Strangers on the Red Team', researchPercentage: 20 }
-    ],
-    resultTitle: 'Tribalism on Demand',
-    resultText: (choice) => 'Even completely arbitrary, meaningless group assignments create instant tribalism.',
-    mechanismTitle: 'In-Group Favoritism',
-    mechanismText: 'We give preferential treatment to others who are perceived to be in the same group. This happens even when the group distinction is entirely random and meaningless (the "minimal group paradigm").',
-    countermeasureTitle: 'Blind the Process',
-    countermeasureText: 'When making evaluations or distributing resources, remove group identifiers (names, photos, affiliations) to ensure fairness.'
+  "in-group": {
+    setupTitle: "The Coin Toss",
+    setupText: "A coin toss randomly assigns you to Blue Team. You have $10 to distribute between two strangers, one on each team. How do you allocate it?",
+    options: [{"id":"blue","label":"More to Blue"},{"id":"red","label":"More to Red"},{"id":"equal","label":"Split evenly"}],
+    resultTitle: "An arbitrary group",
+    mechanismTitle: "In-Group Favoritism",
+    mechanismText: "Even minimal group assignments can influence allocation decisions in some settings. The size and direction depend on the task and context.",
+    countermeasureTitle: "Use relevant criteria",
+    countermeasureText: "When appropriate, apply transparent allocation criteria independently of arbitrary group identifiers.",
+    resultText: () => "Team membership alone does not provide evidence of merit or need. Different allocations could have many explanations."
   },
-  'ostrich': {
-    setupTitle: 'The Market Crash',
-    setupText: 'The stock market just had its worst week in a decade. Do you log in to check your retirement portfolio?',
-    options: [
-      { id: 'avoid', label: 'No, I avoid looking at it', researchPercentage: 70 },
-      { id: 'check', label: 'Yes, I check the damage', researchPercentage: 30 }
-    ],
-    resultTitle: 'Head in the Sand',
-    resultText: (choice) => 'We actively avoid information that might cause psychological discomfort.',
-    mechanismTitle: 'Ostrich Effect',
-    mechanismText: 'We avoid negative financial, medical, or other information by pretending it doesn\'t exist. We fear that acknowledging the bad news will make it "real" and cause us pain.',
-    countermeasureTitle: 'Automate the Hard Things',
-    countermeasureText: 'Set up automated alerts or scheduled reviews so you are forced to confront reality, rather than relying on your willpower to seek out bad news.'
+  "ostrich": {
+    setupTitle: "The Unwelcome Report",
+    setupText: "A project is running behind. A new status report might contain bad news. How do you respond?",
+    options: [{"id":"avoid","label":"Put off opening it"},{"id":"check","label":"Review it now"},{"id":"schedule","label":"Schedule a specific review"}],
+    resultTitle: "Information has timing and costs",
+    mechanismTitle: "Ostrich Effect",
+    mechanismText: "People may avoid potentially unpleasant information even when it would improve a decision.",
+    countermeasureTitle: "Build a review routine",
+    countermeasureText: "Set an explicit time to review decision-relevant information and identify what you would do with it.",
+    resultText: () => "Avoiding an unpleasant report can delay corrective action. Deliberately scheduling a review may be reasonable if immediate action is not needed."
   },
-  'ikea': {
-    setupTitle: 'The Wobbly Table',
-    setupText: 'You spend 3 hours assembling a slightly wobbly table from flat-pack furniture. How much do you value it compared to an identical, pre-assembled table?',
-    options: [
-      { id: 'more', label: 'I value mine more', researchPercentage: 75 },
-      { id: 'same', label: 'I value them equally', researchPercentage: 25 }
-    ],
-    resultTitle: 'The Labor of Love',
-    resultText: (choice) => 'Labor leads to love. We overvalue things we had a hand in creating.',
-    mechanismTitle: 'IKEA Effect',
-    mechanismText: 'We place a disproportionately high value on products we partially created. The effort we invest translates into emotional attachment, making us blind to objective flaws in our creations.',
-    countermeasureTitle: 'The Third-Party Test',
-    countermeasureText: 'When evaluating your own work, ask a neutral third party for their assessment. They don\'t share your emotional investment in the labor.'
-  }
+  "ikea": {
+    setupTitle: "The Wobbly Table",
+    setupText: "You assemble a slightly wobbly table yourself. Another table is otherwise identical, but was pre-assembled. Which would you value more?",
+    options: [{"id":"more","label":"The one I assembled"},{"id":"same","label":"Both equally"},{"id":"less","label":"The pre-assembled table"}],
+    resultTitle: "Effort and value",
+    mechanismTitle: "IKEA Effect",
+    mechanismText: "Personal effort in successfully creating a product can increase its perceived value in some conditions.",
+    countermeasureTitle: "Use a neutral comparison",
+    countermeasureText: "Ask an independent person to assess the finished products against the same criteria. Distinguish enjoyment of making something from product quality.",
+    resultText: () => "The value of doing the work can differ from the value of the finished product. Pride or attachment can be legitimate preferences."
+  },
 };

@@ -72,14 +72,13 @@ export const FramingExperiment: React.FC<{
 
           <div className="bg-white p-8 border border-text-ink/10 rounded-2xl shadow-sm space-y-8">
             <p className="text-lg text-center font-medium">
-              Did you notice? The outcomes of both programs are mathematically identical in both frames.
-              <br/>200 saved = 400 dead.
+              Each option has identical outcomes across the two frames. The certain option guarantees 200 survivors; the other offers a one-in-three chance of 600 survivors and otherwise none. Both have an expected value of 200 survivors.
             </p>
 
             <div className="space-y-6">
               <div>
                 <div className="flex justify-between mb-2 font-medium">
-                  <span>Gain Frame (Saved): Chose Certainty</span>
+                  <span>Gain frame · Chose certainty (n=152)</span>
                   <span>72%</span>
                 </div>
                 <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
@@ -88,7 +87,7 @@ export const FramingExperiment: React.FC<{
               </div>
               <div>
                 <div className="flex justify-between mb-2 font-medium">
-                  <span>Loss Frame (Die): Chose Certainty</span>
+                  <span>Loss frame · Chose certainty (n=155)</span>
                   <span>22%</span>
                 </div>
                 <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
@@ -96,11 +95,13 @@ export const FramingExperiment: React.FC<{
                 </div>
               </div>
             </div>
+            <p className="text-sm text-text-ink/70">Tversky &amp; Kahneman (1981), Problems 1 and 2, separate student samples. These are percentages from that study, not universal rates. Your single choice does not demonstrate a framing effect.</p>
+            <a className="text-sm underline" href="https://doi.org/10.1126/science.7455683" target="_blank" rel="noreferrer">Read the original study</a>
           </div>
 
           <div className="text-center">
             <button onClick={() => setStep('mechanism')} className="px-8 py-3 bg-text-ink text-bg-warm rounded-full font-accent uppercase tracking-wider hover:bg-text-ink/80 transition-colors">
-              Why did this happen?
+              Explore the mechanism
             </button>
           </div>
         </motion.div>
@@ -115,10 +116,10 @@ export const FramingExperiment: React.FC<{
             <h3 className="font-accent uppercase tracking-wider text-sm text-text-ink/50 mb-2">The Mechanism</h3>
             <h2 className="font-display text-3xl mb-4">Risk Aversion vs. Risk Seeking</h2>
             <p className="text-lg leading-relaxed mb-4">
-              When choices are framed as <strong>gains</strong> (saving lives), we become risk-averse. We prefer the sure thing.
+              In this study, more people preferred certainty when the outcomes were described as <strong>gains</strong> (lives saved).
             </p>
             <p className="text-lg leading-relaxed">
-              When the exact same choices are framed as <strong>losses</strong> (people dying), we become risk-seeking. We are willing to gamble to avoid the certain loss.
+              More participants chose the gamble when equivalent options were described as <strong>losses</strong> (deaths). Risk preferences can depend on the task, probabilities and reference point.
             </p>
           </div>
 
@@ -126,7 +127,7 @@ export const FramingExperiment: React.FC<{
             <h3 className="font-accent uppercase tracking-wider text-sm text-text-ink/50 mb-2">The Countermeasure</h3>
             <h2 className="font-display text-2xl mb-4">Reframe the Problem</h2>
             <p className="text-lg leading-relaxed">
-              Whenever you face a major decision, try translating it into the opposite frame. If it's presented as a gain, ask yourself what the equivalent loss is. If your choice changes, you are being influenced by the frame, not the facts.
+              Whenever you face a major decision, try translating it into the opposite frame. If it's presented as a gain, ask yourself what the equivalent loss is. If your choice changes despite identical consequences and probabilities, pause and examine what the wording changed in your interpretation.
             </p>
           </div>
           

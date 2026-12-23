@@ -10,6 +10,7 @@ export const LossAversionExperiment: React.FC<{
 }> = ({ onNextQuestion, isLoadingNext }) => {
   const [step, setStep] = useState<Step>('setup');
   const [winAmount, setWinAmount] = useState(50);
+  const [declined, setDeclined] = useState(false);
   const loseAmount = 50;
 
   return (
@@ -22,7 +23,7 @@ export const LossAversionExperiment: React.FC<{
           <div className="space-y-4">
             <h2 className="font-display text-4xl md:text-5xl">The Coin Flip</h2>
             <p className="text-xl md:text-2xl font-medium">
-              I'm going to flip a fair coin.
+              Imagine a hypothetical fair coin gamble. No real money is involved.
             </p>
           </div>
 
@@ -40,11 +41,11 @@ export const LossAversionExperiment: React.FC<{
 
           <div className="space-y-6 max-w-md mx-auto">
             <p className="text-lg font-medium">
-              Adjust the winning amount until you feel the gamble is barely acceptable to you.
+              Adjust the potential gain to the smallest amount at which you would accept this hypothetical gamble.
             </p>
             <input 
               type="range" 
-              min="50" 
+              min="0" aria-label="Minimum acceptable gain in dollars" 
               max="200" 
               step="5"
               value={winAmount}
@@ -52,17 +53,18 @@ export const LossAversionExperiment: React.FC<{
               className="w-full accent-text-ink"
             />
             <div className="flex justify-between text-sm font-accent text-text-ink/50">
-              <span>$50</span>
+              <span>$0</span>
               <span>$200</span>
             </div>
           </div>
 
           <button 
-            onClick={() => setStep('result')}
+            onClick={() => {setDeclined(false);setStep('result');}}
             className="px-8 py-3 bg-text-ink text-bg-warm rounded-full font-accent uppercase tracking-wider hover:bg-text-ink/80 transition-colors"
           >
             Lock in my choice
           </button>
+          <button onClick={()=>{setDeclined(true);setStep("result");}} className="block mx-auto underline text-sm">I would not accept at any shown amount</button>
         </motion.div>
       )}
 
@@ -72,46 +74,29 @@ export const LossAversionExperiment: React.FC<{
           className="w-full space-y-12"
         >
           <div className="text-center space-y-4">
-            <h2 className="font-display text-4xl md:text-5xl">The Ratio</h2>
-            <p className="text-xl">To risk losing <strong>${loseAmount}</strong>, you required a potential gain of <strong>${winAmount}</strong>.</p>
-            <p className="text-3xl font-display mt-4">Your Loss Aversion Ratio: {(winAmount / loseAmount).toFixed(1)}x</p>
+            <h2 className="font-display text-4xl md:text-5xl">The Tradeoff</h2>
+            {declined ? <p className="text-xl">You would not accept this gamble even for a gain of $200. We cannot estimate a threshold from that response.</p> : <>
+              <p className="text-xl">You chose a possible gain of <strong>${winAmount}</strong> to risk losing <strong>${loseAmount}</strong>.</p>
+              <p className="text-3xl font-display mt-4">Gain-to-loss ratio: {(winAmount / loseAmount).toFixed(1)} : 1</p>
+              <p className="text-xl">Expected monetary outcome: {((winAmount-loseAmount)/2).toLocaleString('en-US',{style:'currency',currency:'USD'})}</p>
+            </>}
           </div>
 
           <div className="bg-white p-8 border border-text-ink/10 rounded-2xl shadow-sm space-y-8">
-            <div className="space-y-6">
-              <div>
-                <div className="flex justify-between mb-2 font-medium">
-                  <span>Rational Expected Value (1.0x)</span>
-                  <span>$50</span>
-                </div>
-                <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
-                  <div className="h-full bg-text-ink/20 w-[25%]" />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between mb-2 font-medium">
-                  <span>Typical Human Average (~2.0x)</span>
-                  <span>$100</span>
-                </div>
-                <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
-                  <div className="h-full bg-text-ink/60 w-[50%]" />
-                </div>
-              </div>
-              <div className="pt-4 border-t border-text-ink/10">
-                <div className="flex justify-between mb-2 font-bold text-blue-600">
-                  <span>Your Requirement ({(winAmount / loseAmount).toFixed(1)}x)</span>
-                  <span>${winAmount}</span>
-                </div>
-                <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
-                  <div className="h-full bg-blue-600 transition-all duration-500" style={{ width: `${(winAmount / 200) * 100}%` }} />
-                </div>
-              </div>
-            </div>
+            <p className="text-lg font-medium">A $50 gain against a $50 loss at equal probabilities has zero expected monetary value. That is a mathematical benchmark, not a requirement for a rational choice.</p>
+            {!declined && <div className="space-y-3">
+              <div className="flex justify-between font-medium"><span>Break-even gain</span><span>$50</span></div>
+              <div className="h-4 bg-accent-gray rounded-full overflow-hidden"><div className="h-full bg-text-ink/40 w-[25%]" /></div>
+              <div className="flex justify-between font-medium"><span>Your required gain</span><span>${winAmount}</span></div>
+              <div className="h-4 bg-accent-gray rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{width:`${winAmount/200*100}%`}} /></div>
+              <div className="flex justify-between text-xs text-text-ink/70"><span>$0</span><span>$200</span></div>
+            </div>}
+            <p className="text-sm text-text-ink/70">The ratio describes this hypothetical response. It is not a measured loss-aversion coefficient or a finding about your personality. Risk preference, financial circumstances and the task can all matter.</p>
           </div>
 
           <div className="text-center">
             <button onClick={() => setStep('mechanism')} className="px-8 py-3 bg-text-ink text-bg-warm rounded-full font-accent uppercase tracking-wider hover:bg-text-ink/80 transition-colors">
-              Why did this happen?
+              Explore the mechanism
             </button>
           </div>
         </motion.div>
@@ -126,10 +111,10 @@ export const LossAversionExperiment: React.FC<{
             <h3 className="font-accent uppercase tracking-wider text-sm text-text-ink/50 mb-2">The Mechanism</h3>
             <h2 className="font-display text-3xl mb-4">Losses Loom Larger Than Gains</h2>
             <p className="text-lg leading-relaxed mb-4">
-              Evolutionarily, a loss (losing your food) was much more threatening to survival than a gain (getting extra food) was beneficial.
+              Loss aversion describes the possibility that equal-sized losses and gains have different subjective values relative to a reference point.
             </p>
             <p className="text-lg leading-relaxed">
-              As a result, our brains are wired to feel the pain of a loss about <strong>twice as intensely</strong> as the pleasure of an equivalent gain. This makes us reject mathematically favorable gambles.
+              Empirical estimates differ across studies, tasks and models. A single hypothetical gamble cannot isolate loss aversion from other components of risk preference. <a className="underline" href="https://doi.org/10.1016/j.joep.2024.102740" target="_blank" rel="noreferrer">Research context: Walasek and colleagues (2024).</a>
             </p>
           </div>
 
@@ -137,7 +122,7 @@ export const LossAversionExperiment: React.FC<{
             <h3 className="font-accent uppercase tracking-wider text-sm text-text-ink/50 mb-2">The Countermeasure</h3>
             <h2 className="font-display text-2xl mb-4">Broaden the Frame</h2>
             <p className="text-lg leading-relaxed">
-              Instead of looking at a single gamble, ask yourself: "If I played this game 100 times, would I come out ahead?" By zooming out and looking at a portfolio of decisions, you reduce the emotional sting of a single loss.
+              Distinguish expected monetary value from your tolerance for downside risk. Consider repeated outcomes only when the setting is genuinely repeatable, and ask whether a loss would be affordable.
             </p>
           </div>
           

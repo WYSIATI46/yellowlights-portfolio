@@ -26,7 +26,7 @@ export const PeriodicTable: React.FC<Props> = ({ onSelect }) => {
       <div className="mb-12 text-center">
         <h1 className="font-display text-5xl md:text-7xl mb-4 text-balance">Heuristics Playground</h1>
         <p className="font-accent text-lg md:text-xl text-text-ink/70 max-w-2xl mx-auto">
-          An interactive sandbox to experience cognitive biases firsthand.
+          An interactive sandbox for exploring judgment and decision-making.
         </p>
       </div>
 

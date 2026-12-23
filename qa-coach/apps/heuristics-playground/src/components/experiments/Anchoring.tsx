@@ -17,8 +17,8 @@ export const AnchoringExperiment: React.FC<{
 
   const handleEstimateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseInt(estimate);
-    if (!isNaN(val)) {
+    const val = Number(estimate);
+    if (estimate.trim() && Number.isInteger(val) && val >= 0 && val <= 150) {
       setUserEstimate(val);
       setStep('result');
     }
@@ -53,7 +53,7 @@ export const AnchoringExperiment: React.FC<{
           </p>
           <form onSubmit={handleEstimateSubmit} className="flex flex-col gap-4">
             <input 
-              type="number" 
+              type="number" min="0" max="150" step="1" required aria-label="Estimated age in years"
               value={estimate}
               onChange={(e) => setEstimate(e.target.value)}
               className="text-center text-4xl p-4 border-b-2 border-text-ink bg-transparent focus:outline-none font-display"
@@ -80,24 +80,24 @@ export const AnchoringExperiment: React.FC<{
           </div>
 
           <div className="bg-white p-8 border border-text-ink/10 rounded-2xl shadow-sm">
-            <h3 className="font-accent uppercase tracking-wider text-sm mb-6 text-center">Research Averages</h3>
+            <h3 className="font-accent uppercase tracking-wider text-sm mb-6 text-center">Original study averages (years)</h3>
             <div className="space-y-6">
               <div>
                 <div className="flex justify-between mb-2 font-medium">
                   <span>Low Anchor (9) Group</span>
-                  <span>Avg: 50</span>
+                  <span>50.1 years</span>
                 </div>
                 <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
-                  <div className="h-full bg-text-ink/40 w-[50%]" />
+                  <div className="h-full bg-text-ink/40 " style={{width:`${50.1/150*100}%`}} />
                 </div>
               </div>
               <div>
                 <div className="flex justify-between mb-2 font-medium">
                   <span>High Anchor (140) Group</span>
-                  <span>Avg: 67</span>
+                  <span>66.7 years</span>
                 </div>
                 <div className="h-4 bg-accent-gray rounded-full overflow-hidden">
-                  <div className="h-full bg-text-ink/80 w-[67%]" />
+                  <div className="h-full bg-text-ink/80 " style={{width:`${66.7/150*100}%`}} />
                 </div>
               </div>
               <div className="pt-4 border-t border-text-ink/10">
@@ -107,17 +107,20 @@ export const AnchoringExperiment: React.FC<{
                 </div>
                 <div className="h-4 bg-accent-gray rounded-full overflow-hidden relative">
                   <div 
-                    className="absolute top-0 bottom-0 w-1 bg-blue-600" 
-                    style={{ left: `${Math.min(100, Math.max(0, (userEstimate || 0)))}%` }}
+                    className="absolute top-0 bottom-0 w-1 -translate-x-1/2 bg-blue-600" 
+                    style={{ left: `${(userEstimate ?? 0) / 150 * 100}%` }}
                   />
                 </div>
               </div>
             </div>
+            <div className="flex justify-between text-xs mt-2 text-text-ink/70"><span>0 years</span><span>150 years</span></div>
+            <p className="text-sm mt-4 text-text-ink/70">Strack &amp; Mussweiler (1997), Study 3, implausible anchors, Appendix. These are published group means, not live participant data. Your single estimate cannot establish an anchoring effect.</p>
+            <a className="text-sm underline" href="https://bear.warrington.ufl.edu/brenner/mar7588/Papers/strack-mussweiler-jpsp97.pdf" target="_blank" rel="noreferrer">Read the original study</a>
           </div>
 
           <div className="text-center">
             <button onClick={() => setStep('mechanism')} className="px-8 py-3 bg-text-ink text-bg-warm rounded-full font-accent uppercase tracking-wider hover:bg-text-ink/80 transition-colors">
-              Why did this happen?
+              Explore the mechanism
             </button>
           </div>
         </motion.div>
@@ -132,10 +135,10 @@ export const AnchoringExperiment: React.FC<{
             <h3 className="font-accent uppercase tracking-wider text-sm text-text-ink/50 mb-2">The Mechanism</h3>
             <h2 className="font-display text-3xl mb-4">Anchoring & Adjustment</h2>
             <p className="text-lg leading-relaxed mb-4">
-              When making an estimate, we start with an initial value (the anchor) and adjust away from it. However, these adjustments are usually insufficient.
+              An initial number can pull estimates toward it. Insufficient adjustment is one possible process.
             </p>
             <p className="text-lg leading-relaxed">
-              Even when the anchor is obviously arbitrary or extreme (like 140 years old), it primes our memory to search for information consistent with that number, pulling our final estimate toward it.
+              Even implausible anchors can influence estimates. Selective retrieval of anchor-consistent information is another proposed mechanism.
             </p>
           </div>
 
@@ -143,7 +146,7 @@ export const AnchoringExperiment: React.FC<{
             <h3 className="font-accent uppercase tracking-wider text-sm text-text-ink/50 mb-2">The Countermeasure</h3>
             <h2 className="font-display text-2xl mb-4">Consider the Opposite</h2>
             <p className="text-lg leading-relaxed">
-              To break an anchor, actively think of reasons why the anchor might be wrong. By forcing your brain to retrieve counter-evidence, you weaken the anchor's gravitational pull.
+              Form an independent estimate where possible. Consider evidence inconsistent with the anchor and compare with external benchmarks.
             </p>
           </div>
           

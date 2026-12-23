@@ -11,11 +11,11 @@ export interface BiasInfo {
 export interface ChoiceOption {
   id: string;
   label: string;
-  researchPercentage: number;
 }
 
 export interface GenericChoiceConfig {
   source?: 'ai-illustration';
+  reference?: { label: string; url: string };
   setupTitle: string;
   setupText: string;
   options: ChoiceOption[];
