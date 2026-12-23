@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, Plus, Trash2, Sparkles, Activity, Brain, ChevronRight, ChevronLeft, Info, CheckCircle2 } from 'lucide-react';
 import { callAI } from './aiClient';
+import { scoreTimeline } from './timelineScore.mjs';
 
 type Step = 'landing' | 'intro' | 'timeline' | 'analysis' | 'blueprint';
 
@@ -26,10 +27,10 @@ export default function App() {
   const [narrative, setNarrative] = useState('');
   const [narrativeError,setNarrativeError] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [tradeoff, setTradeoff] = useState(50);
-  const [lastGeneratedTradeoff, setLastGeneratedTradeoff] = useState(50);
+  const validTimeline = moments.every(m => m.title.trim().length > 0);
 
   const addMoment = () => {
+    if (moments.length >= 24) return;
     const newId = Math.random().toString(36).substr(2, 9);
     setMoments([...moments, { id: newId, title: 'New Moment', intensity: 0 }]);
   };
@@ -43,32 +44,8 @@ export default function App() {
     setMoments(moments.filter(m => m.id !== id));
   };
 
-  const peak = Math.max(...moments.map(m => m.intensity));
-  
-  const adjustedMoments = moments.map((m, i) => {
-    const isPeak = m.intensity === peak;
-    const isEnd = i === moments.length - 1;
-    const t = (tradeoff - 50) / 50; // -1 to 1
-    
-    let newIntensity = m.intensity;
-    if (t < 0) {
-      // Flatten towards 4
-      newIntensity = m.intensity + (4 - m.intensity) * Math.abs(t) * 0.8;
-    } else if (t > 0) {
-      // Boost peak/end, lower others
-      if (isPeak || isEnd) {
-        newIntensity = m.intensity + (10 - m.intensity) * t * 0.8;
-      } else {
-        newIntensity = m.intensity - (m.intensity + 5) * t * 0.5;
-      }
-    }
-    return { ...m, intensity: Math.max(-10, Math.min(10, newIntensity)) };
-  });
-
-  const adjPeak = Math.max(...adjustedMoments.map(m => m.intensity));
-  const adjEnd = adjustedMoments[adjustedMoments.length - 1].intensity;
-  const memoryScore = (adjPeak + adjEnd) / 2;
-  const experienceScore = adjustedMoments.reduce((sum, m) => sum + m.intensity, 0) / adjustedMoments.length;
+  const adjustedMoments = moments;
+  const { peakIndex, peak: adjPeak, end: adjEnd, memoryScore, experienceScore } = scoreTimeline(moments);
 
   const generateNarrative = async (currentMoments: Moment[]) => {
     if (isGenerating) return;
@@ -76,7 +53,7 @@ export default function App() {
     try {
       const result=await callAI<{narrative:string}>('experience.narrative',{experienceType,moments:currentMoments.map(({title,intensity})=>({title,intensity}))});
       if (typeof result.narrative!=='string'||!result.narrative.trim()) throw new Error('Incomplete narrative');
-      setNarrative(result.narrative); setLastGeneratedTradeoff(tradeoff);
+      setNarrative(result.narrative);
     } catch (error) { setNarrativeError(error instanceof Error ? error.message : 'AI narrative unavailable.'); }
     finally { setIsGenerating(false); }
   };
@@ -103,13 +80,13 @@ export default function App() {
               
               <div className="space-y-6 font-sans text-base md:text-lg text-gray-700 leading-relaxed">
                 <p>
-                  <strong className="text-text-ink font-semibold">What is this?</strong> We live in the moment, but we make choices based on memory. Nobel laureate Daniel Kahneman discovered that our memories ignore duration—they are defined by peaks and endings. This tool helps you design experiences that respect the tension between the "experiencing self" and the "remembering self".
+                  <strong className="text-text-ink font-semibold">What is this?</strong> We live in the moment, but we make choices based on memory. Research by Daniel Kahneman and colleagues suggests that intense moments and endings can disproportionately influence retrospective evaluations. Duration and context can matter too. This tool helps you design experiences that respect the tension between the "experiencing self" and the "remembering self".
                 </p>
                 <p>
-                  <strong className="text-text-ink font-semibold">How it works:</strong> Click <strong>Begin</strong> to select an experience type. You'll sketch a timeline of moments, specifying their emotional intensity. The app will simulate the experience curve and calculate a memory score based on the peak-end rule.
+                  <strong className="text-text-ink font-semibold">How it works:</strong> Click <strong>Begin</strong> to select an experience type. You'll sketch a timeline of moments, specifying their emotional intensity. The app compares the average of your ratings with an illustrative peak-end score. Neither is a validated prediction of anyone’s experience or memory.
                 </p>
                 <p>
-                  <strong className="text-text-ink font-semibold">The Goal:</strong> Reveal the gap between lived experience and remembered satisfaction. By understanding this mismatch, you can intentionally design events, routines, and life choices that are both lived well in the moment and remembered well later.
+                  <strong className="text-text-ink font-semibold">The Goal:</strong> Explore how alternative designs could improve both the experience itself and how it might be remembered.
                 </p>
               </div>
 
@@ -143,7 +120,7 @@ export default function App() {
               
               <p className="font-sans text-xl md:text-2xl text-gray-600 leading-relaxed text-balance max-w-2xl">
                 We live in the moment, but we make choices based on memory. 
-                Daniel Kahneman discovered that our memories ignore duration—they are defined by <strong>peaks</strong> and <strong>endings</strong>.
+                Research suggests <strong>intense moments</strong> and <strong>endings</strong> can influence retrospective judgments. This is an illustration, not a universal rule.
               </p>
               
               <div className="space-y-6 pt-8 border-t border-text-ink/10">
@@ -152,7 +129,7 @@ export default function App() {
                   {['Vacation', 'Onboarding Journey', 'Workshop', 'Health Program', 'Celebration', 'Learning Sprint', 'Customer Journey', 'Service Interaction', 'Conference Event', 'Product Launch', 'Dinner Party', 'Fitness Challenge'].map(type => (
                     <button 
                       key={type}
-                      onClick={() => { setExperienceType(type); setStep('timeline'); }}
+                      onClick={() => { setExperienceType(type); setMoments(DEFAULT_MOMENTS.map(m => ({...m}))); setNarrative(''); setNarrativeError(''); setStep('timeline'); }}
                       className="p-6 border border-text-ink/20 rounded-2xl hover:bg-text-ink hover:text-bg-warm transition-all duration-300 font-accent text-left text-lg flex justify-between items-center group"
                     >
                       {type}
@@ -179,7 +156,7 @@ export default function App() {
                 <h1 className="font-display text-4xl md:text-5xl">{experienceType} Timeline</h1>
               </div>
               <button 
-                onClick={handleAnalyze}
+                onClick={handleAnalyze} disabled={!validTimeline}
                 className="bg-text-ink text-bg-warm px-6 py-3 rounded-full font-accent text-sm uppercase tracking-wider hover:bg-text-ink/80 transition-colors flex items-center gap-2"
               >
                 Analyze Memory <ArrowRight size={16} />
@@ -187,6 +164,7 @@ export default function App() {
             </header>
 
             <div className="flex-1 relative">
+              <p className="text-sm text-gray-600 mb-3">Edit the sample moments and ratings on a −10 to +10 scale. Name each moment; use roughly equal-duration segments if comparing lived experience.</p>
               <div className="flex gap-6 overflow-x-auto pb-12 pt-4 snap-x px-4 -mx-4">
                 {moments.map((m, i) => (
                   <motion.div 
@@ -200,14 +178,14 @@ export default function App() {
                       <div className="font-accent text-xs text-gray-400 uppercase tracking-wider bg-bg-warm px-3 py-1 rounded-full">
                         Moment {i + 1} {i === moments.length - 1 && '(End)'}
                       </div>
-                      <button onClick={() => removeMoment(m.id)} className="text-gray-300 hover:text-red-500 transition-colors">
+                      <button onClick={() => removeMoment(m.id)} disabled={moments.length <= 2} aria-label={`Remove moment ${i+1}`} className="text-gray-300 hover:text-red-500 transition-colors">
                         <Trash2 size={16} />
                       </button>
                     </div>
                     
                     <input 
                       type="text" 
-                      value={m.title}
+                      value={m.title} maxLength={250} aria-label={`Name moment ${i+1}`}
                       onChange={(e) => updateMoment(m.id, { title: e.target.value })}
                       className="font-display text-2xl bg-transparent border-b border-transparent hover:border-text-ink/20 focus:border-text-ink outline-none transition-colors w-full"
                       placeholder="Name this moment..."
@@ -224,7 +202,7 @@ export default function App() {
                       <input 
                         type="range" 
                         min="-10" max="10" 
-                        value={m.intensity} 
+                        value={m.intensity} aria-label={`Intensity of moment ${i+1}`} 
                         onChange={(e) => updateMoment(m.id, { intensity: parseInt(e.target.value) })}
                         className="w-full"
                       />
@@ -233,7 +211,7 @@ export default function App() {
                 ))}
                 
                 <button 
-                  onClick={addMoment} 
+                  onClick={addMoment} disabled={moments.length >= 24} 
                   className="shrink-0 w-72 border-2 border-dashed border-text-ink/20 rounded-3xl flex flex-col items-center justify-center text-gray-400 hover:text-text-ink hover:border-text-ink/50 transition-colors hover:bg-white/50"
                 >
                   <Plus size={32} className="mb-4" />
@@ -259,13 +237,13 @@ export default function App() {
               </div>
               <div className="flex gap-4">
                 <button 
-                  onClick={() => setStep('timeline')}
+                  onClick={() => setStep('timeline')} disabled={isGenerating}
                   className="border border-text-ink/20 text-text-ink px-6 py-3 rounded-full font-accent text-sm uppercase tracking-wider hover:bg-white transition-colors flex items-center gap-2"
                 >
                   <ChevronLeft size={16} /> Adjust Timeline
                 </button>
                 <button 
-                  onClick={() => setStep('blueprint')}
+                  onClick={() => setStep('blueprint')} disabled={isGenerating}
                   className="bg-text-ink text-bg-warm px-6 py-3 rounded-full font-accent text-sm uppercase tracking-wider hover:bg-text-ink/80 transition-colors flex items-center gap-2"
                 >
                   View Blueprint <ArrowRight size={16} />
@@ -279,9 +257,11 @@ export default function App() {
                 <div className="bg-white p-8 rounded-3xl border border-text-ink/10 shadow-sm relative">
                   <h3 className="font-accent text-sm uppercase tracking-widest text-gray-500 mb-8">Experience Curve</h3>
                   <div className="w-full h-64 relative">
-                    <svg viewBox="0 0 1000 400" className="w-full h-full overflow-visible" preserveAspectRatio="none">
-                      {/* Zero Line */}
-                      <line x1="0" y1="200" x2="1000" y2="200" stroke="currentColor" strokeOpacity="0.1" strokeDasharray="4 4" />
+                    <svg viewBox="-70 -30 1120 460" className="w-full h-full" role="img" aria-label="Rated intensity by moment, minus ten to plus ten" preserveAspectRatio="none">
+                      {[10,5,0,-5,-10].map(tick => <g key={tick}>
+                        <line x1="0" y1={200-tick*18} x2="1000" y2={200-tick*18} stroke="currentColor" strokeOpacity={tick===0?.25:.1} strokeDasharray={tick===0?"4 4":undefined}/>
+                        <text x="-15" y={200-tick*18+6} textAnchor="end" fontSize="22" fill="currentColor">{tick>0?'+':''}{tick}</text>
+                      </g>)}
                       
                       {/* Curve */}
                       <motion.polyline 
@@ -297,7 +277,7 @@ export default function App() {
                       {adjustedMoments.map((m, i) => {
                         const x = (i / (adjustedMoments.length - 1)) * 1000;
                         const targetY = 200 - (m.intensity / 10) * 180;
-                        const isPeak = m.intensity === adjPeak;
+                        const isPeak = i === peakIndex;
                         const isEnd = i === adjustedMoments.length - 1;
                         return (
                           <motion.g 
@@ -309,11 +289,10 @@ export default function App() {
                             {(isPeak || isEnd) && (
                               <circle cx={0} cy={0} r="20" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="4 4" className="animate-[spin_10s_linear_infinite]" />
                             )}
-                            <text x={0} y={targetY > 200 ? -24 : 32} textAnchor="middle" className="font-accent text-xs fill-current uppercase tracking-wider">
-                              {m.title}
+                            <text x={0} y={targetY > 200 ? -24 : 32} textAnchor="middle" fontSize="23" className="font-accent fill-current">
+                              {i+1}
                             </text>
-                            {isPeak && <text x={0} y={targetY > 200 ? -40 : 48} textAnchor="middle" className="font-sans text-[10px] fill-gray-500 font-bold">PEAK</text>}
-                            {isEnd && <text x={0} y={targetY > 200 ? -40 : 48} textAnchor="middle" className="font-sans text-[10px] fill-gray-500 font-bold">END</text>}
+                            
                           </motion.g>
                         )
                       })}
@@ -321,33 +300,10 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Tradeoff Slider */}
-                <div className="bg-white p-8 rounded-3xl border border-text-ink/10 shadow-sm mt-8">
-                  <div className="flex justify-between items-center mb-6">
-                    <h3 className="font-accent text-sm uppercase tracking-widest text-gray-500">Design Tradeoff</h3>
-                    <span className="font-sans text-sm font-medium text-text-ink bg-bg-warm px-3 py-1 rounded-full">
-                      {tradeoff < 40 ? 'Optimizing for Experience' : tradeoff > 60 ? 'Optimizing for Memory' : 'Balanced'}
-                    </span>
-                  </div>
-                  
-                  <input 
-                    type="range" 
-                    min="0" max="100" 
-                    value={tradeoff} 
-                    onChange={(e) => setTradeoff(parseInt(e.target.value))}
-                    className="w-full mb-6"
-                  />
-                  
-                  <div className="flex justify-between text-xs font-accent uppercase tracking-wider text-gray-400">
-                    <div className="w-1/3">
-                      <strong className="text-text-ink block mb-1">Experiencing Self</strong>
-                      Smooth comfort, fewer extremes
-                    </div>
-                    <div className="w-1/3 text-right">
-                      <strong className="text-text-ink block mb-1">Remembering Self</strong>
-                      Memorable peaks, powerful ending
-                    </div>
-                  </div>
+                <div className="bg-white p-6 rounded-3xl border border-text-ink/10 shadow-sm">
+                  <h3 className="font-accent text-sm uppercase tracking-widest text-gray-500 mb-4">Your rated moments (−10 to +10)</h3>
+                  <ol className="space-y-2 text-sm">{moments.map((m,i)=><li key={m.id} className="flex gap-3 justify-between"><span>{i+1}. {m.title}{i===peakIndex?' · peak':''}{i===moments.length-1?' · end':''}</span><strong className="tabular-nums">{m.intensity}</strong></li>)}</ol>
+                  <p className="text-sm text-gray-600 mt-4">Adjust the timeline to test a different design. The app does not invent changes in intensity. <a className="underline" href="https://www.sciencedirect.com/science/article/pii/S0749597822000334" target="_blank" rel="noreferrer">Research context: peak-end meta-analysis.</a></p>
                 </div>
 
                 {/* AI Narrative */}
@@ -357,7 +313,7 @@ export default function App() {
                     <h3 className="font-display text-2xl flex items-center gap-3">
                       <Sparkles className="text-gray-400" /> A Memory from the Future
                     </h3>
-                    {(!narrative || tradeoff !== lastGeneratedTradeoff) && !isGenerating && (
+                    {!isGenerating && (
                       <button 
                         onClick={() => generateNarrative(adjustedMoments)}
                         className="text-xs font-accent uppercase tracking-wider bg-text-ink text-bg-warm px-3 py-1.5 rounded-full hover:bg-text-ink/80 transition-colors"
@@ -390,7 +346,7 @@ export default function App() {
                   </div>
                   <div className="text-7xl font-display mb-4">{experienceScore.toFixed(1)}</div>
                   <p className="text-sm text-gray-500 leading-relaxed">
-                    The average of all moments. This is how the experience feels in real-time, moment to moment.
+                    Equal-weight mean of the proposed moment ratings, not a measured or duration-weighted experience.
                   </p>
                 </div>
                 
@@ -401,18 +357,13 @@ export default function App() {
                   </div>
                   <div className="text-7xl font-display mb-4">{memoryScore.toFixed(1)}</div>
                   <p className="text-sm text-gray-400 leading-relaxed mb-6">
-                    Calculated from the Peak ({adjPeak.toFixed(1)}) and the End ({adjEnd.toFixed(1)}). This is the story you will tell yourself later.
+                    Illustrative average of the most intense signed rating ({adjPeak.toFixed(1)}) and final rating ({adjEnd.toFixed(1)}). Ties use the earliest most intense moment. This is not a memory prediction.
                   </p>
                   
                   <div className="pt-6 border-t border-white/10">
-                    <div className="font-accent text-xs uppercase tracking-widest text-gray-500 mb-2">The Verdict</div>
+                    <div className="font-accent text-xs uppercase tracking-widest text-gray-500 mb-2">Model comparison</div>
                     <div className="font-sans text-sm">
-                      {memoryScore > experienceScore + 2 ? 
-                        "You are designing a highly memorable experience, even if parts of it are difficult." :
-                       memoryScore < experienceScore - 2 ?
-                        "Warning: High comfort, but poor memory. The ending or lack of peaks will taint the memory." :
-                        "Balanced. The memory will accurately reflect the lived experience."
-                      }
+                      The peak-end model differs from the equal-weight mean by {(memoryScore-experienceScore).toFixed(1)} points. Similar scores do not establish that memory will match experience.
                     </div>
                   </div>
                 </div>
@@ -443,41 +394,26 @@ export default function App() {
                       <li className="flex gap-4">
                         <CheckCircle2 className="text-text-ink shrink-0" />
                         <span className="font-sans text-gray-700">
-                          <strong>Protect the Peak:</strong> Ensure "{adjustedMoments.find(m => m.intensity === adjPeak)?.title}" is fully resourced and uninterrupted. This is what they will remember most.
+                          <strong>Review the intense moment:</strong> "{moments[peakIndex].title}" ({adjPeak.toFixed(1)}). {adjPeak < 0 ? "Reduce the source of discomfort where feasible." : "Preserve what works here without compromising other moments."}
                         </span>
                       </li>
                       <li className="flex gap-4">
                         <CheckCircle2 className="text-text-ink shrink-0" />
                         <span className="font-sans text-gray-700">
-                          <strong>Engineer the End:</strong> The current ending ("{adjustedMoments[adjustedMoments.length - 1].title}") has an intensity of {adjEnd.toFixed(1)}. {adjEnd < 5 ? "Consider adding a small surprise or moment of closure here to boost the final memory." : "Great job ending on a high note."}
+                          <strong>Review the ending:</strong> The current ending ("{adjustedMoments[adjustedMoments.length - 1].title}") has an intensity of {adjEnd.toFixed(1)}. {adjEnd < 5 ? "Consider a more satisfying transition or closure; test whether it improves the experience." : "Consider preserving this positive ending."}
                         </span>
                       </li>
                       <li className="flex gap-4">
                         <CheckCircle2 className="text-text-ink shrink-0" />
                         <span className="font-sans text-gray-700">
-                          <strong>Cluster the Pain:</strong> If any moments are negative, group them together rather than spreading them out, to minimize the duration of suffering in memory.
+                          <strong>Improve the whole experience:</strong> Reduce negative moments, especially when their duration or impact is large. Do not add discomfort to manipulate remembered satisfaction.
                         </span>
                       </li>
-                      {tradeoff < 40 && (
-                        <li className="flex gap-4">
-                          <CheckCircle2 className="text-text-ink shrink-0" />
-                          <span className="font-sans text-gray-700">
-                            <strong>Optimize for Comfort:</strong> You've chosen to prioritize the experiencing self. Focus on eliminating friction and maintaining a smooth, consistent baseline rather than chasing extreme highs.
-                          </span>
-                        </li>
-                      )}
-                      {tradeoff > 60 && (
-                        <li className="flex gap-4">
-                          <CheckCircle2 className="text-text-ink shrink-0" />
-                          <span className="font-sans text-gray-700">
-                            <strong>Sacrifice for the Highlight:</strong> You've chosen to prioritize the remembering self. It's acceptable to introduce friction or reduce resources in the middle segments to ensure the peak and end are unforgettable.
-                          </span>
-                        </li>
-                      )}
                     </ul>
                   </div>
 
-                  <div className="pt-8 border-t border-text-ink/10">
+                  <div className="pt-8 border-t border-text-ink/10 space-y-3">
+                    <button onClick={() => setStep("timeline")} className="w-full border border-text-ink/20 px-6 py-3 rounded-2xl">Revise this experience</button>
                     <button 
                       onClick={() => setStep('intro')}
                       className="w-full bg-bg-warm text-text-ink border border-text-ink/20 px-6 py-4 rounded-2xl font-accent text-sm uppercase tracking-wider hover:bg-text-ink hover:text-bg-warm transition-colors"

@@ -98,8 +98,8 @@ export const actions=Object.freeze({
     schema:obj({questions:arr(quizQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===10&&r.questions.every((q,i)=>keys(q,['text','isTrue','aiReasoning','difficulty'])&&text(q.text,350)&&typeof q.isTrue==='boolean'&&text(q.aiReasoning,500)&&['Easy','Medium','Hard'].includes(q.difficulty))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===10,
   },
   'judgment.lesson': {
-    maxTokens:260, validate:d=>keys(d,['records'])&&Array.isArray(d.records)&&d.records.length>=1&&d.records.length<=30&&d.records.every(r=>keys(r,['domain','confidence','actual'])&&text(r.domain,160)&&probability(r.confidence)&&typeof r.actual==='boolean'),
-    system:prompt('Offer a brief calibration practice lesson based only on the supplied scored records, where confidence is probability of a true statement. Flag small samples, never infer a stable trait, separate calibration from discrimination, and give one concrete practice suggestion.'),
+    maxTokens:500, validate:d=>keys(d,['records'])&&Array.isArray(d.records)&&d.records.length>=1&&d.records.length<=30&&d.records.every(r=>keys(r,['domain','confidence','actual'])&&text(r.domain,160)&&probability(r.confidence)&&typeof r.actual==='boolean'),
+    system:prompt('Offer a calibration practice lesson in at most 90 words based only on the supplied scored records, where confidence is probability of a true statement. Flag small samples, never infer a stable trait, separate calibration from discrimination, and give one concrete practice suggestion.'),
     schema:obj({lesson:str}),output:r=>keys(r,['lesson'])&&text(r.lesson,1200),
   },
   'protocol.alternatives': {
@@ -161,9 +161,9 @@ export const actions=Object.freeze({
     output:r=>keys(r,['refinedStance','vulnerabilities'])&&text(r.refinedStance,2000)&&texts(r.vulnerabilities,2,3,500),
   },
   'experience.narrative': {
-    maxTokens:320,
+    maxTokens:450,
     validate:d=>keys(d,['experienceType','moments'])&&text(d.experienceType,250)&&Array.isArray(d.moments)&&d.moments.length>=2&&d.moments.length<=24&&d.moments.every(m=>keys(m,['title','intensity'])&&text(m.title,250)&&finite(m.intensity,-10,10)),
-    system:prompt('Write a fictional illustrative 3–4 sentence first-person retrospective based on the submitted timeline and intensities. Highlight the peak and ending as an illustration of the peak-end rule, not a prediction or factual memory. Use natural language without technical jargon.'),
+    system:prompt('Write a fictional illustrative 3–4 sentence first-person retrospective based on the submitted timeline and intensities. Highlight the most intense moment (largest absolute signed rating, earliest in a tie) and ending as an illustration of the peak-end rule, not a prediction or factual memory. Do not invent events or assert that discomfort is worthwhile for memory purposes. Keep under 90 words. Use natural language without technical jargon.'),
     schema:obj({narrative:str}),
     output:r=>keys(r,['narrative'])&&text(r.narrative,1200),
   },
