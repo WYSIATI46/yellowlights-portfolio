@@ -1,6 +1,7 @@
-import { Project, BlogPost } from './types';
+import type { Project, BlogPost } from './types';
 
-export const PROJECTS: Project[] = [
+// Preserve the full inventory. Deferred artifacts are not listed in the January release.
+export const ALL_PROJECTS: Project[] = [
   { id: 'heuristics-playground', title: 'Heuristics Playground', description: 'Interactive explorer of 20+ mental shortcuts — where they help, where they hurt, and how to deploy them deliberately.', tags: ['Science', 'UI'], link: 'https://yellowlights.ai/heuristics-playground/' },
   { id: 'cognitive-mapping-01', title: 'PTCE Visualization Engine', description: 'An interactive periodic table of cognitive biases. Select elements to synthesize archetypes and diagnose real-world decision failures.', tags: ['Science', 'UI'], link: 'https://yellowlights.ai/periodic-table/' },
   { id: 'intuition-duel', title: 'AI vs Human Intuition Duel', description: 'A head-to-head challenge pitting your gut instincts against an AI baseline. Reveals where human intuition excels — and where it reliably fails.', tags: ['Behavioral', 'Science'], link: 'https://yellowlights.ai/intuition-duel/' },
@@ -20,6 +21,18 @@ export const PROJECTS: Project[] = [
   { id: 'premortem-studio', title: 'Pre-Mortem & Red Team Studio', description: 'Assume the decision has already failed, then reconstruct why — before you\'ve committed and while you can still change course.', tags: ['Logic', 'Architecture'], link: 'https://yellowlights.ai/premortem-studio/' },
   { id: 'bayesian-translator', title: 'The Bayesian Translator', description: 'Converts any probability claim into Bayes\' theorem, natural frequencies, and icon arrays. Makes conditional probability intuitive.', tags: ['Science', 'Logic'], link: 'https://yellowlights.ai/bayesian-translator/' },
 ];
+
+export const DEFERRED_PROJECT_IDS = new Set(['bias-scenario-lab', 'values-compass', 'sunk-cost']);
+export const PROJECTS = ALL_PROJECTS.filter(project => !DEFERRED_PROJECT_IDS.has(project.id));
+
+// QA-only: use same-origin paths for portfolio artifacts so reviewers exercise the preview, not production.
+export function artifactPreviewHref(link?: string) {
+  if (!link) return undefined;
+  const url = new URL(link);
+  return ['yellowlights.ai', 'www.yellowlights.ai'].includes(url.hostname)
+    ? url.pathname + url.search + url.hash
+    : link;
+}
 
 // This list defines visible Journal order; ARTICLES also retains archived routes.
 export const BLOG_POSTS: BlogPost[] = [

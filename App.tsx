@@ -16,7 +16,7 @@ import {
   Activity,
   ArrowDown
 } from 'lucide-react';
-import { PROJECTS, BLOG_POSTS } from './constants';
+import { PROJECTS, BLOG_POSTS, artifactPreviewHref } from './constants';
 import DecisionLab from './components/DecisionLab';
 import { Analytics } from '@vercel/analytics/react';
 const SubstackIcon = () => (
@@ -152,7 +152,7 @@ const App: React.FC = () => {
             {PROJECTS.map((project, idx) => (
               <a
                 key={project.id}
-                href={project.link}
+                href={artifactPreviewHref(project.link)}
                 className="cursor-pointer block"
               >
                 <div className="glass-card p-8 rounded-[2.5rem] flex flex-col h-full group">
