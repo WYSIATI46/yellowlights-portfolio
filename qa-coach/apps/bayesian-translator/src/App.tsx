@@ -82,10 +82,10 @@ export default function App() {
       ) : (
         <motion.div 
           key="app"
-          initial={{ opacity: 0, filter: 'blur(10px)' }}
-          animate={{ opacity: 1, filter: 'blur(0px)' }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ duration: 0.5 }}
-          className="h-screen w-full"
+          className="min-h-screen w-full"
         >
           <TranslatorApp />
         </motion.div>
@@ -160,10 +160,10 @@ function TranslatorApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row overflow-hidden">
+    <div className="min-h-screen flex flex-col md:flex-row">
       
       {/* Left Sidebar: Controls */}
-      <div className="w-full md:w-80 bg-bg-warm border-r border-ink/10 flex flex-col h-screen overflow-y-auto shrink-0 z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
+      <div className="w-full md:w-80 bg-bg-warm border-r border-ink/10 flex flex-col md:h-screen md:overflow-y-auto shrink-0 z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
         <div className="p-6 border-b border-ink/10">
           <h1 className="font-display text-3xl leading-tight mb-2">The Bayesian<br/>Translator</h1>
           <p className="text-sm text-ink/60 font-accent">Stabilizing the decision cycle.</p>
@@ -173,9 +173,10 @@ function TranslatorApp() {
           
           {/* Entry Mode 1: Paste Claim */}
           <div className="space-y-3">
-            <label className="font-accent text-xs uppercase tracking-widest font-semibold">1. Paste a Claim</label>
-            <div className="relative">
-              <textarea 
+            <label htmlFor="bayes-claim" className="font-accent text-xs uppercase tracking-widest font-semibold">1. Paste a Claim</label>
+            <div className="space-y-2">
+              <textarea
+                id="bayes-claim"
                 value={pasteInput}
                 onChange={(e) => setPasteInput(e.target.value)}
                 placeholder="e.g., 'Prior 1%, sensitivity 95%, false positive rate 5%'"
@@ -185,9 +186,11 @@ function TranslatorApp() {
               <button 
                 onClick={handleParseClaim}
                 disabled={isParsing || !pasteInput.trim()}
-                className="absolute bottom-2 right-2 bg-text-ink text-bg-warm p-1.5 rounded-md hover:bg-text-ink/80 disabled:opacity-50 transition-colors"
+                aria-busy={isParsing}
+                className="inline-flex items-center gap-2 bg-text-ink text-bg-warm px-3 py-2 rounded-md text-xs hover:bg-text-ink/80 disabled:opacity-50 transition-colors"
               >
                 {isParsing ? <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1 }}><Sparkles size={14}/></motion.div> : <ArrowRight size={14} />}
+                {isParsing ? 'Extracting rates…' : 'Extract rates with AI'}
               </button>
             </div>
           </div>
@@ -203,6 +206,7 @@ function TranslatorApp() {
                 <button
                   key={preset.id}
                   onClick={() => handlePresetChange(preset.id)}
+                  aria-pressed={activePreset === preset.id}
                   className={`text-left px-3 py-2 rounded-md text-sm transition-colors ${activePreset === preset.id ? 'bg-text-ink text-bg-warm' : 'hover:bg-ink/5'}`}
                 >
                   {preset.name}
@@ -243,10 +247,10 @@ function TranslatorApp() {
       </div>
 
       {/* Main Content: The Translation Engine */}
-      <div className="flex-1 h-screen overflow-y-auto relative">
+      <div className="flex-1 min-w-0 md:h-screen md:overflow-y-auto relative">
         
         {/* Top Bar */}
-        <div className="sticky top-0 bg-bg-warm/80 backdrop-blur-md border-b border-ink/10 p-4 flex justify-between items-center z-20">
+        <div className="sticky top-0 bg-bg-warm/80 backdrop-blur-md border-b border-ink/10 p-4 flex flex-wrap gap-2 justify-between items-center z-20">
           <div className="font-accent text-sm font-medium">Translation Engine</div>
           <div className="flex gap-2">
             <button onClick={handleCopy} className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-ink/20 text-xs font-accent hover:bg-ink/5 transition-colors">
@@ -518,14 +522,16 @@ function AiSidebar({ onClose, context }: { onClose: () => void, context: any }) 
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: '100%', opacity: 0 }}
       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-      className="absolute md:relative right-0 top-0 h-screen w-full md:w-96 bg-white border-l border-ink/10 shadow-2xl z-50 flex flex-col"
+      role="complementary"
+      aria-label="AI Explainer"
+      className="fixed inset-0 h-dvh w-full xl:relative xl:inset-auto xl:h-screen xl:w-96 xl:shrink-0 bg-white border-l border-ink/10 shadow-2xl z-50 flex flex-col"
     >
       <div className="p-4 border-b border-ink/10 flex justify-between items-center bg-bg-warm">
         <div className="flex items-center gap-2 font-accent font-medium">
           <Sparkles size={16} className="text-viz-fp" />
           AI Explainer
         </div>
-        <button onClick={onClose} className="p-1 hover:bg-ink/5 rounded-full transition-colors">
+        <button onClick={onClose} aria-label="Close AI Explainer" className="p-2 hover:bg-ink/5 rounded-full transition-colors">
           <X size={18} />
         </button>
       </div>
@@ -570,11 +576,13 @@ function AiSidebar({ onClose, context }: { onClose: () => void, context: any }) 
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend(input)}
+            aria-label="Ask the AI Explainer a question"
             placeholder="Ask a question..."
             className="flex-1 bg-white border border-ink/20 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-ink transition-colors"
           />
           <button 
             onClick={() => handleSend(input)}
+            aria-label="Send question to AI"
             disabled={isLoading || !input.trim()}
             className="bg-text-ink text-bg-warm p-2 rounded-full hover:bg-text-ink/80 disabled:opacity-50 transition-colors shrink-0"
           >
