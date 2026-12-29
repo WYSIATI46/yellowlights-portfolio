@@ -36,6 +36,31 @@ export const initialData = (): RecordData => ({
 });
 export const initialCommitment = (): Commitment => ({choice:'', rationale:'', action:'', reconsider:''});
 export const nonempty = (s: string) => s.trim().length > 0;
+// Exact standalone markers only; never interpret a substantive explanation as missing.
+export const UNKNOWN = 'Insufficient information';
+export const NOT_APPLICABLE = 'Not applicable';
+export function noteStatus(value: string | undefined): 'unrecorded' | 'unknown' | 'not-applicable' | 'recorded' {
+  const normalized = (value ?? '').trim().toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').trim();
+  if (!normalized) return value?.trim() ? 'unknown' : 'unrecorded';
+  if (['n/a','na','not applicable'].includes(normalized)) return 'not-applicable';
+  if (['insufficient information','unknown','not sure','unsure',"i don't know","don't know",'do not know',"i do not know",'not known','no idea'].includes(normalized)) return 'unknown';
+  return 'recorded';
+}
+export function displayNote(value: string | undefined): string {
+  const status = noteStatus(value);
+  return status === 'unrecorded' ? 'Not recorded' : status === 'unknown' ? UNKNOWN : status === 'not-applicable' ? NOT_APPLICABLE : value!.trim();
+}
+export function reviewNote(value: string): string {
+  const status = noteStatus(value);
+  return status === 'unrecorded' ? '' : displayNote(value);
+}
+export function markUnknownOutcomes(outcomes: Outcome): Outcome {
+  return {
+    favorable: nonempty(outcomes.favorable) ? outcomes.favorable : UNKNOWN,
+    plausible: nonempty(outcomes.plausible) ? outcomes.plausible : UNKNOWN,
+    unfavorable: nonempty(outcomes.unfavorable) ? outcomes.unfavorable : UNKNOWN
+  };
+}
 export const namedOptions = (d: RecordData) => d.options.filter(x => nonempty(x.name));
 export const optionReady = (o: Alternative, stage: number) => stage === 3 ? nonempty(o.assumptions) :
   stage === 4 ? [o.support,o.contradict,o.unknowns].some(nonempty) :
@@ -71,9 +96,9 @@ export function reviewPayload(context: Context, d: RecordData) {
     data: {
       version: 2 as const, goal: d.goal.trim(), criteria: d.criteria.trim(), constraints: d.constraints.trim(),
       alternatives: namedOptions(d).map(o=>({
-        name:o.name.trim(), assumptions:o.assumptions.trim(), support:o.support.trim(), contradict:o.contradict.trim(), unknowns:o.unknowns.trim(),
-        outcomes: { favorable:o.outcomes.favorable.trim(), plausible:o.outcomes.plausible.trim(), unfavorable:o.outcomes.unfavorable.trim() }
-      })), horizon:d.horizon.trim(), reflections: REFLECTIONS.flatMap((p,i)=>nonempty(d.reflections[i]||'')?[{question:p.question,answer:d.reflections[i].trim()}]:[])
+        name:o.name.trim(), assumptions:reviewNote(o.assumptions), support:reviewNote(o.support), contradict:reviewNote(o.contradict), unknowns:reviewNote(o.unknowns),
+        outcomes: { favorable:reviewNote(o.outcomes.favorable), plausible:reviewNote(o.outcomes.plausible), unfavorable:reviewNote(o.outcomes.unfavorable) }
+      })), horizon:d.horizon.trim(), reflections: REFLECTIONS.flatMap((p,i)=>nonempty(d.reflections[i]||'')?[{question:p.question,answer:reviewNote(d.reflections[i])}]:[])
     }
   };
 }

@@ -134,3 +134,17 @@ for(const [name,modify] of [
   const r=structuredClone(structuredRecord);modify(r);const h=harness();const res=await h.handle(request({body:r}));
   assert.equal(res.status,400); assert.equal(h.calls.length,0);
 });
+
+test('v2 AI review accepts honest uncertainty and instructs the provider not to manufacture scenarios',async()=>{
+  const r=structuredClone(structuredRecord);
+  Object.assign(r.data.alternatives[1],{assumptions:'Insufficient information',support:'',contradict:'',unknowns:'Insufficient information',
+    outcomes:{favorable:'Insufficient information',plausible:'Not applicable',unfavorable:'Insufficient information'}});
+  r.data.reflections[0].answer='Insufficient information';
+  const h=harness(); const res=await h.handle(request({body:r}));
+  assert.equal(res.status,200); assert.equal(h.calls.length,2);
+  const sent=h.calls[1].body;
+  assert.match(sent.system,/not as evidence, forecasts, or proof/);
+  assert.match(sent.system,/Do not invent missing scenarios/);
+  assert.match(JSON.stringify(sent.messages),/Insufficient information/);
+  assert.match(JSON.stringify(sent.messages),/Not applicable/);
+});

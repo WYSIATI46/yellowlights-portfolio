@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronRight, ChevronLeft, Lightbulb, CheckCircle2, Printer, Plus, X, Info, Circle, CircleDot, ChevronDown } from 'lucide-react';
 import { requestReview } from './aiClient';
-import { STAGES, REFLECTIONS, MAX_OPTIONS, initialData, initialCommitment, newAlternative, namedOptions, nonempty, optionReady, stageIssue, firstIncomplete, choiceIssue, reviewPayload, reviewBodyBytes } from './reasoningModel';
+import { STAGES, REFLECTIONS, MAX_OPTIONS, initialData, initialCommitment, newAlternative, namedOptions, nonempty, optionReady, stageIssue, firstIncomplete, choiceIssue, reviewPayload, reviewBodyBytes, UNKNOWN, displayNote, noteStatus, markUnknownOutcomes } from './reasoningModel';
 import type { Context, RecordData, Alternative, Commitment } from './reasoningModel';
 
 const DECISION_TYPES=['Career / Professional','Financial / Investment','Relationship / Interpersonal','Product / Design','Business Strategy','Health / Wellness','Education / Learning','Personal Development','Creative Projects','Ethical Dilemmas','Team Management','Public Speaking','Other'];
@@ -36,22 +36,27 @@ function Help({label='Guidance',children}:{label?:string;children:React.ReactNod
 function Guidance({children}:{children:React.ReactNode}) {
   return <details className="guidance"><summary><Lightbulb size={16}/> Need help?</summary><p>{children}</p></details>;
 }
-function Note({label,value}:{label:string;value?:string}) {
-  return <div className="note"><span>{label}</span><p>{value?.trim()||'Not recorded'}</p></div>;
+function Note({label,value,tone}:{label:string;value?:string;tone?:'positive'|'negative'|'neutral'}) {
+  const missing=noteStatus(value)!=='recorded';
+  return <div className={'note'+(tone?' note--'+(missing?'neutral':tone):'')+(missing?' note--missing':'')}><span>{label}</span><p>{displayNote(value)}</p></div>;
+}
+function UnknownAction({label,value,onChange}:{label:string;value:string;onChange:(value:string)=>void}) {
+  if(nonempty(value))return null;
+  return <button type="button" className="text-action unknown-action" onClick={()=>onChange(UNKNOWN)} aria-label={'Mark '+label+' as insufficient information'}>Mark as insufficient information</button>;
 }
 function OptionDetails({option, mode='all'}:{option:Alternative;mode?:'all'|number}) {
   return <div className="option-details">
     {(mode==='all'||mode===3)&&<Note label="Assumptions" value={option.assumptions}/>}
-    {(mode==='all'||mode===4)&&<div className="evidence-grid"><Note label="Supporting evidence" value={option.support}/><Note label="Contradictory evidence" value={option.contradict}/><Note label="Unknowns" value={option.unknowns}/></div>}
-    {(mode==='all'||mode===5)&&<div className="outcome-grid"><Note label="Favorable" value={option.outcomes.favorable}/><Note label="Plausible" value={option.outcomes.plausible}/><Note label="Unfavorable" value={option.outcomes.unfavorable}/></div>}
+    {(mode==='all'||mode===4)&&<div className="evidence-grid"><Note label="Supporting evidence" value={option.support} tone="positive"/><Note label="Contradictory evidence" value={option.contradict} tone="negative"/><Note label="Unknowns" value={option.unknowns} tone="neutral"/></div>}
+    {(mode==='all'||mode===5)&&<div className="outcome-grid"><Note label="Favorable" value={option.outcomes.favorable} tone="positive"/><Note label="Plausible" value={option.outcomes.plausible} tone="neutral"/><Note label="Unfavorable" value={option.outcomes.unfavorable} tone="negative"/></div>}
   </div>;
 }
 function ContextSummary({context,data,step,go,maxReached,completed}:{context:Context;data:RecordData;step:number;go:(step:number)=>void;maxReached:number;completed:number[]}) {
   const options=namedOptions(data);
   const [wide,setWide]=useState(()=>window.matchMedia("(min-width: 961px)").matches);
   useEffect(()=>{const query=window.matchMedia("(min-width: 961px)");const update=()=>setWide(query.matches);query.addEventListener("change",update);return ()=>query.removeEventListener("change",update);},[]);
-  return <aside className="coach-sidebar print:hidden" aria-label="Journey and decision context">
-    <nav className="sidebar-card" aria-label="Reasoning stages">
+  return <>
+    <nav className="sidebar-card journey-card print:hidden" aria-label="Reasoning stages">
       <details className="sidebar-disclosure" open={wide}>
         <summary><span>Your journey</span><ChevronDown size={16}/></summary>
         <ol className="journey">
@@ -65,7 +70,7 @@ function ContextSummary({context,data,step,go,maxReached,completed}:{context:Con
         </ol>
       </details>
     </nav>
-    <div className="sidebar-card context-card">
+    <aside className="sidebar-card context-card print:hidden" aria-label="Decision context">
       <details className="sidebar-disclosure" open={wide}>
         <summary><span>Decision context</span><ChevronDown size={16}/></summary>
         <div className="context-section">
@@ -79,8 +84,8 @@ function ContextSummary({context,data,step,go,maxReached,completed}:{context:Con
           {data.reflections.some(nonempty)&&<details className="context-detail"><summary>Reasoning challenges</summary>{REFLECTIONS.map((p,i)=>data.reflections[i]&&<Note key={p.title} label={p.title} value={data.reflections[i]}/>)}</details>}
         </div>
       </details>
-    </div>
-  </aside>;
+    </aside>
+  </>;
 }
 function AlternativeEditor({data,stage,onChange}:{data:RecordData;stage:3|4|5;onChange:(data:RecordData)=>void}) {
   const options=namedOptions(data);
@@ -98,18 +103,19 @@ function AlternativeEditor({data,stage,onChange}:{data:RecordData;stage:3|4|5;on
       <div className="alternative-progress" aria-label="Alternative progress">{options.map((o,i)=><button key={o.id} type="button" onClick={()=>setActive(o.id)} aria-label={'Alternative '+(i+1)+': '+o.name+(optionReady(o,stage)?', reviewed':'')} aria-pressed={o.id===selected.id} className={o.id===selected.id?'active':''}>{optionReady(o,stage)?<CheckCircle2 size={15}/>:<Circle size={15}/>}<span>{i+1}</span></button>)}</div>
     </div>
     <div className="current-option"><span className="eyebrow">Considering</span><h3>{selected.name}</h3></div>
-    {stage===3&&<Field label="Key assumptions" value={selected.assumptions} onChange={v=>update({assumptions:v})} placeholder="What needs to be true for this approach to work?" help="Focus on the beliefs that matter most. If you cannot identify any, note that explicitly." required max={600} rows={4}/>}
+    {stage===3&&<><Field label="Key assumptions" value={selected.assumptions} onChange={v=>update({assumptions:v})} placeholder="What needs to be true for this approach to work?" help="Focus on the beliefs that matter most. If you cannot identify any, note that explicitly." required max={600} rows={4}/><UnknownAction label="key assumptions" value={selected.assumptions} onChange={v=>update({assumptions:v})}/></>}
     {stage===4&&<>
-      <details className="reference-panel"><summary>View this alternative's assumptions</summary><p>{selected.assumptions||'Not recorded'}</p></details>
+      <details className="reference-panel"><summary>View this alternative's assumptions</summary><p>{displayNote(selected.assumptions)}</p></details>
       <div className="evidence-editor"><Field label="Supporting evidence" value={selected.support} onChange={v=>update({support:v})} placeholder="What observations or facts support this alternative?" max={600} help="Evidence is information you can point to; expectations are assumptions."/>
         <Field label="Contradictory evidence" value={selected.contradict} onChange={v=>update({contradict:v})} placeholder="What observations or facts challenge this alternative?" max={600} help="Look for counterexamples, weak evidence, or relevant past failures."/>
       </div><Field label="Unknowns and information gaps" value={selected.unknowns} onChange={v=>update({unknowns:v})} placeholder="What would you need to learn or verify?" max={500}/>
-      <p className="helper-text">Record at least one observation or unknown per alternative. It's fine to leave a field blank if you haven't found evidence.</p>
+      <UnknownAction label="information gaps" value={selected.unknowns} onChange={v=>update({unknowns:v})}/><p className="helper-text">Record at least one observation or unknown per alternative. Leave unobserved evidence blank rather than inventing it.</p>
     </>}
     {stage===5&&<>
       <details className="reference-panel"><summary>View this alternative's reasoning so far</summary><OptionDetails option={selected} mode={3}/><OptionDetails option={selected} mode={4}/></details>
       {([['favorable','Favorable outcome','A realistic favorable result'],['plausible','Plausible outcome','A reasonable central scenario'],['unfavorable','Unfavorable outcome','A realistic downside or failure']] as const).map(([key,label,placeholder])=><Field key={key} label={label} value={selected.outcomes[key]} onChange={v=>update({outcomes:{...selected.outcomes,[key]:v}})} placeholder={placeholder+' within the time horizon'} max={350} required rows={2}/>)}
-      <p className="helper-text">These are scenarios, not calculated probabilities. Note uncertainty where you cannot make a meaningful forecast.</p>
+      {Object.values(selected.outcomes).some(v=>!nonempty(v))&&<button type="button" className="text-action unknown-action" onClick={()=>update({outcomes:markUnknownOutcomes(selected.outcomes)})}>Mark remaining scenarios as insufficient information</button>}
+      <p className="helper-text">These are scenarios, not calculated probabilities. If you cannot make a meaningful forecast, mark the missing scenarios as insufficient information. You can edit them later.</p>
     </>}
     <div className="flex justify-between gap-2 flex-wrap">
       <button type="button" className={secondary} disabled={index===0} onClick={()=>setActive(options[index-1].id)}><ChevronLeft size={16}/> Previous alternative</button>
@@ -261,7 +267,7 @@ export default function App(){
               <Comparison context={context} data={data}/>
               <div className="review-section">
                 <div className="flex items-center gap-2"><Lightbulb size={21} className="text-amber-700"/><h3>Challenge your reasoning with AI</h3></div>
-                <p className="helper-text">Optional. AI reads only the reasoning you've entered so far, not a selected choice, and asks questions rather than deciding for you. It may miss important gaps. Do not send confidential or identifying information.</p>
+                <p className="helper-text">Optional. AI reads only the reasoning you've entered so far, not a selected choice, and asks questions rather than deciding for you. Missing information is a gap to investigate, not evidence against an alternative. It may miss important gaps. Do not send confidential or identifying information.</p>
                 {reviewTooLong&&<div role="alert" className="revision-notice">This record exceeds the AI review size limit. Shorten earlier entries or continue without AI. Your notes will remain available.</div>}
                 {review.status==='loading'&&<div role="status" className="review-status"><span className="spinner"/> Reviewing your reasoning… <button className="text-action" onClick={skipReview}>Continue without AI</button></div>}
                 {review.status==='error'&&<div role="alert" className="revision-notice"><strong>AI review unavailable</strong><p>{review.error} You can still make a decision and save your snapshot.</p></div>}
