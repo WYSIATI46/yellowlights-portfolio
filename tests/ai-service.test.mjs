@@ -106,3 +106,31 @@ test('partial explicit pair does not mix with Marketplace credentials', async ()
   const h=harness({overrides:{UPSTASH_REDIS_REST_TOKEN:undefined,KV_REST_API_URL:env.UPSTASH_REDIS_REST_URL,KV_REST_API_TOKEN:'other-key'}});
   assert.equal((await h.handle(request())).status,503); assert.equal(h.calls.length,0);
 });
+
+const structuredRecord = {
+  action: 'reasoning-coach.review',
+  context: { decision:'Compare supplier options', type:'Business Strategy', stakes:'Medium' },
+  data: { version:2, goal:'Improve reliability', criteria:'Reduce late orders', constraints:'Maintain budget',
+    alternatives:['Renew contract','Pilot another supplier'].map(name=>({name,assumptions:'Capacity available',support:'Recent delivery records',contradict:'',unknowns:'Need service data',outcomes:{favorable:'On-time delivery',plausible:'Modest improvement',unfavorable:'Cost increases'}})),
+    horizon:'Six months', reflections:[{question:'What would change your mind?',answer:'Independent reliability data'}] }
+};
+test('v2 Coach reviews balanced alternatives before commitment using the bounded existing endpoint', async()=>{
+  const h=harness(); const res=await h.handle(request({body:structuredRecord}));
+  assert.equal(res.status,200); assert.deepEqual(await res.json(),{questions}); assert.equal(h.calls.length,2);
+  const sent=JSON.stringify(h.calls[1].body);
+  assert.ok(sent.includes('Renew contract')); assert.ok(sent.includes('Pilot another supplier'));
+  assert.ok(sent.includes('do not assume the first alternative')); assert.ok(!sent.includes('selectedChoice'));
+});
+for(const [name,modify] of [
+  ['missing alternative evidence',r=>Object.assign(r.data.alternatives[0],{support:'',contradict:'',unknowns:''})],
+  ['duplicate alternative',r=>r.data.alternatives[1].name=r.data.alternatives[0].name],
+  ['invalid outcome',r=>r.data.alternatives[0].outcomes.plausible=''],
+  ['unsupported arbitrary commitment',r=>r.data.commit='Select first'],
+  ['oversized assumption',r=>r.data.alternatives[0].assumptions='x'.repeat(601)],
+  ['too few alternatives',r=>r.data.alternatives.pop()],
+  ['missing time horizon',r=>r.data.horizon=''],
+  ['empty reflection',r=>r.data.reflections=[]]
+])test('v2 Coach rejects '+name+' before provider call',async()=>{
+  const r=structuredClone(structuredRecord);modify(r);const h=harness();const res=await h.handle(request({body:r}));
+  assert.equal(res.status,400); assert.equal(h.calls.length,0);
+});
