@@ -1,537 +1,485 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { ArrowRight, Brain, AlertTriangle, CheckCircle, Loader2, ChevronDown } from "lucide-react";
-import { generateReferenceClasses, ReferenceClass } from "./lib/ai";
-
-export default function App() {
-  const [step, setStep] = useState(0);
-  const [loading, setLoading] = useState(false);
-
-  // State
-  const [plan, setPlan] = useState("");
-  const [intuitiveEstimate, setIntuitiveEstimate] = useState(80);
-  
-  const [referenceClasses, setReferenceClasses] = useState<ReferenceClass[]>([]);
-  const [selectedClass, setSelectedClass] = useState<ReferenceClass | null>(null);
-  
-  const [baseRate, setBaseRate] = useState<number | null>(null);
-  const [baseRateExplanation, setBaseRateExplanation] = useState("");
-  const [aiError,setAiError] = useState("");
-  const [manualClass,setManualClass] = useState("");
-  const [successes,setSuccesses] = useState("");
-  const [sampleSize,setSampleSize] = useState("");
-  const [dataSource,setDataSource] = useState("");
-  const [noData,setNoData] = useState(false);
-  const [outsideWeight,setOutsideWeight] = useState(75);
-  const validSample = successes.trim()!=='' && sampleSize.trim()!=='' && Number.isSafeInteger(Number(successes)) && Number.isSafeInteger(Number(sampleSize)) && Number(sampleSize)>0 && Number(successes)>=0 && Number(successes)<=Number(sampleSize) && dataSource.trim().length>0;
-  const observedRate = validSample ? (100*Number(successes)/Number(sampleSize)) : null;
-  
-  const [reasonsBetter, setReasonsBetter] = useState("");
-  const [reasonsWorse, setReasonsWorse] = useState("");
-  
-  const [adjustedForecast, setAdjustedForecast] = useState<number | null>(null);
-  const [finalConfidence, setFinalConfidence] = useState<number | null>(null);
-  const [showScience, setShowScience] = useState(false);
-
-  // Handlers
-  const handleStep1Submit = async () => {
-    if (!plan.trim() || loading) return;
-    setAiError('');
-    setLoading(true);
-    try {
-      const classes = await generateReferenceClasses(plan);
-      setReferenceClasses(classes);
-      setStep(2);
-    } catch (e) {
-      setAiError(e instanceof Error ? e.message : "AI class suggestions unavailable. Enter your own reference class.");
-      setReferenceClasses([]); setStep(2);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleClassSelect = (refClass: ReferenceClass) => {
-    setSelectedClass(refClass); setBaseRate(null); setBaseRateExplanation(''); setSuccesses(''); setSampleSize(''); setDataSource(''); setNoData(false); setStep(3);
-  };
-
-  const handleCalibrate = () => {
-    if (observedRate===null) return;
-    setBaseRate(observedRate);
-    setBaseRateExplanation(`${successes} successful cases out of ${sampleSize}. User-supplied data source: ${dataSource}.`);
-    setStep(4);
-  };
-
-  const calculateAdjustedForecast = () => {
-    if (baseRate === null) return;
-    const adjusted = Math.round(intuitiveEstimate*(1-outsideWeight/100)+baseRate*outsideWeight/100);
-    setAdjustedForecast(adjusted); setStep(5);
-  };
-
-  const reset = () => {
-    setStep(0);
-    setPlan("");
-    setIntuitiveEstimate(80);
-    setReferenceClasses([]);
-    setSelectedClass(null);
-    setBaseRate(null);
-    setBaseRateExplanation("");
-    setAiError("");setManualClass("");setSuccesses("");setSampleSize("");setDataSource("");setNoData(false);setOutsideWeight(75);
-    setReasonsBetter("");
-    setReasonsWorse("");
-    setAdjustedForecast(null);
-    setFinalConfidence(null);
-    setShowScience(false);
-  };
-
-  // UI Components
-  const NumberLine = ({ intuitive, base, adjusted }: { intuitive: number, base: number | null, adjusted?: number | null }) => (
-    <div className="w-full flex flex-col items-center mt-8 mb-12">
-      <div className="relative w-full h-32 px-4">
-        {/* Track */}
-        <div className="absolute top-1/2 left-4 right-4 h-2 bg-accent-gray -translate-y-1/2 rounded-full"></div>
-        
-        {/* 0 and 100 markers */}
-        <div className="absolute top-1/2 left-0 -translate-y-1/2 text-xs font-accent text-ink/40 font-bold">0%</div>
-        <div className="absolute top-1/2 right-0 -translate-y-1/2 text-xs font-accent text-ink/40 font-bold">100%</div>
-
-        {/* Connection Line (if adjusted exists) */}
-        {base !== null && adjusted !== null && adjusted !== undefined && (
-          <div 
-            className="absolute top-1/2 h-2 bg-emerald-200 -translate-y-1/2 z-0 transition-all duration-1000 ease-out"
-            style={{ 
-              left: `calc(1rem + ${Math.min(intuitive, adjusted)}% * calc(100% - 2rem) / 100)`,
-              width: `calc(${Math.abs(intuitive - adjusted)}% * calc(100% - 2rem) / 100)`
-            }}
-          ></div>
-        )}
-
-        {/* Intuitive Marker (Blue) */}
-        <div className="absolute top-0 h-full w-0.5 bg-blue-300 transition-all duration-1000 ease-out z-10" style={{ left: `calc(1rem + ${intuitive}% * calc(100% - 2rem) / 100)` }}>
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 pb-2 whitespace-nowrap flex flex-col items-center">
-            <span className="text-[10px] font-accent uppercase tracking-wider text-blue-600 font-bold mb-1">Your Estimate</span>
-            <span className="text-sm font-display text-blue-700 bg-blue-50 px-2 py-0.5 border border-blue-200 rounded shadow-sm">{intuitive}%</span>
-          </div>
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-blue-500 border-2 border-white shadow-sm"></div>
-        </div>
-
-        {/* Base Rate Marker (Red) */}
-        {base !== null && (
-          <div className="absolute top-0 h-full w-0.5 bg-red-300 transition-all duration-1000 ease-out z-20" style={{ left: `calc(1rem + ${base.toFixed(1)}% * calc(100% - 2rem) / 100)` }}>
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 pt-2 whitespace-nowrap flex flex-col items-center">
-              <span className="text-sm font-display text-red-700 bg-red-50 px-2 py-0.5 border border-red-200 rounded shadow-sm mb-1">{base.toFixed(1)}%</span>
-              <span className="text-[10px] font-accent uppercase tracking-wider text-red-600 font-bold">Base Rate</span>
-            </div>
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-red-500 border-2 border-white shadow-sm"></div>
-          </div>
-        )}
-
-        {/* Adjusted Marker (Emerald) */}
-        {adjusted !== null && adjusted !== undefined && (
-          <div className="absolute top-0 h-full w-0.5 bg-emerald-400 transition-all duration-1000 ease-out z-30" style={{ left: `calc(1rem + ${adjusted}% * calc(100% - 2rem) / 100)` }}>
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-full pb-4 whitespace-nowrap flex flex-col items-center">
-              <span className="text-xs font-accent uppercase tracking-wider text-emerald-700 font-bold mb-1">Adjusted</span>
-              <span className="text-lg font-display text-emerald-800 bg-emerald-100 px-3 py-1 border-2 border-emerald-500 rounded-md shadow-md">{adjusted}%</span>
-            </div>
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-emerald-500 border-4 border-white shadow-md"></div>
-          </div>
-        )}
-      </div>
-      
-      {/* Legend */}
-      <div className="flex flex-wrap justify-center gap-6 mt-4">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-blue-500"></div>
-          <span className="text-xs font-accent uppercase tracking-widest text-ink/70">Inside View</span>
-        </div>
-        {base !== null && (
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-red-500"></div>
-            <span className="text-xs font-accent uppercase tracking-widest text-ink/70">Outside View</span>
-          </div>
-        )}
-        {adjusted !== null && adjusted !== undefined && (
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-            <span className="text-xs font-accent uppercase tracking-widest text-ink/70">Synthesis</span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen flex flex-col items-center py-12 px-4 sm:px-6 lg:px-8">      <header className="w-full max-w-3xl mb-12 text-center">
-        <h1 className="text-4xl md:text-5xl font-display tracking-tight mb-4">Base Rate Finder</h1>
-        <p className="text-lg font-sans text-ink/70 max-w-xl mx-auto text-balance">
-          Operationalize reference class forecasting. Compare your intuitive estimate against what typically happens in similar situations.
-        </p>
-      </header>
-
-      <main className="w-full max-w-2xl relative">
-        <AnimatePresence mode="wait">
-          
-          {/* STEP 0: INTRO */}
-          {step === 0 && (
-            <motion.div
-              key="step0"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]"
-            >
-              <div className="mb-6">
-                <h2 className="text-3xl font-display mb-2">Welcome to Base Rate Finder</h2>
-              </div>
-
-              <div className="space-y-6 font-sans text-ink/80 text-sm leading-relaxed">
-                <p>
-                  <strong className="text-ink font-bold">What is this?</strong> People systematically underweight base rates (what typically happens) and overweight their specific narrative (the inside view). This tool helps you operationalize reference class forecasting for everyday decisions.
-                </p>
-                <p>
-                  <strong className="text-ink font-bold">How it works:</strong> Click <strong>Start Forecasting</strong> to enter a plan. We'll help you identify comparable situations, then calculate an observed rate from data you provide. The AI does not retrieve or verify historical statistics. You'll then compare your intuitive estimate against what typically happens.
-                </p>
-                <p>
-                  <strong className="text-ink font-bold">The Goal:</strong> Reduce optimism bias and the planning fallacy. Start from relevant observed outcomes, then consider how your situation differs.
-                </p>
-              </div>
-
-              <button
-                onClick={() => setStep(1)}
-                className="w-full mt-8 bg-ink text-warm py-4 font-accent uppercase tracking-widest text-sm hover:bg-ink/90 transition-colors flex items-center justify-center gap-2"
-              >
-                Start Forecasting <ArrowRight className="w-4 h-4" />
-              </button>
-            </motion.div>
-          )}
-
-          {/* STEP 1: INTAKE */}
-          {step === 1 && (
-            <motion.div
-              key="step1"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]"
-            >
-              <div className="mb-8">
-                <h2 className="text-2xl font-display mb-2">1. The Inside View</h2>
-                <p className="font-sans text-ink/70 text-sm">Describe what you are predicting or planning.</p>
-              </div>
-
-              <div className="space-y-6">
-                <div>
-                  <label className="block font-accent font-medium mb-2 text-sm uppercase tracking-wide">Your Plan</label>
-                  <textarea
-                    value={plan}
-                    onChange={(e) => setPlan(e.target.value)}
-                    placeholder="e.g., I'm launching a new product in 6 months..."
-                    className="w-full p-4 border-2 border-accent-gray focus:border-ink outline-none font-sans resize-none h-32 transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-accent font-medium mb-2 text-sm uppercase tracking-wide">
-                    Intuitive Estimate of Success: <span className="text-xl ml-2">{intuitiveEstimate}%</span>
-                  </label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={intuitiveEstimate}
-                    onChange={(e) => setIntuitiveEstimate(Number(e.target.value))}
-                    className="w-full h-2 bg-accent-gray rounded-lg appearance-none cursor-pointer accent-ink"
-                  />
-                  <div className="flex justify-between text-xs font-accent text-ink/50 mt-2">
-                    <span>0% (Impossible)</span>
-                    <span>100% (Certain)</span>
-                  </div>
-                </div>
-
-                <p className="text-sm text-ink/70">AI suggestions send your plan to our AI provider. Avoid confidential details, or define your own reference class below.</p>
-                <button
-                  onClick={handleStep1Submit}
-                  disabled={!plan.trim() || loading}
-                  className="w-full bg-ink text-warm py-4 font-accent uppercase tracking-widest text-sm hover:bg-ink/90 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {loading ? <Loader2 className="animate-spin w-5 h-5" /> : "Suggest Reference Classes with AI"}
-                  {!loading && <ArrowRight className="w-4 h-4" />}
-                </button>
-                <button disabled={!plan.trim()||loading} onClick={()=>{setReferenceClasses([]);setAiError('');setStep(2);}} className="underline text-sm disabled:opacity-50">Define my own reference class</button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 2: REFERENCE CLASSES */}
-          {step === 2 && (
-            <motion.div
-              key="step2"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-6"
-            >
-              <div className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]">
-                <div className="mb-6">
-                  <h2 className="text-2xl font-display mb-2">2. The Reference Class</h2>
-                  <p className="font-sans text-ink/70 text-sm">
-                    Choose a comparable group. AI-suggested classes are starting points, not verified datasets.
-                  </p>
-                </div>
-
-                {aiError && <p role="alert" className="mb-4 text-sm text-red-700">{aiError}</p>}
-                <div className="space-y-4">
-                  {referenceClasses.map((rc, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => handleClassSelect(rc)}
-                      disabled={loading}
-                      className="w-full text-left p-5 border-2 border-accent-gray hover:border-ink transition-colors group relative overflow-hidden bg-warm/30"
-                    >
-                      <h3 className="font-accent font-bold text-lg mb-1 group-hover:text-ink">{rc.title}</h3>
-                      <p className="font-sans text-sm text-ink/70">{rc.description}</p>
-                      {loading && selectedClass?.title === rc.title && (
-                        <div className="absolute inset-0 bg-white/80 flex items-center justify-center backdrop-blur-sm">
-                          <Loader2 className="animate-spin text-ink w-6 h-6" />
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                  <div className="border-t border-accent-gray pt-4 space-y-3">
-                    <label className="block text-sm font-accent">Your own reference class</label>
-                    <input value={manualClass} onChange={e=>setManualClass(e.target.value)} maxLength={160} className="w-full p-3 border-2 border-accent-gray" placeholder="Comparable cases"/>
-                    <button disabled={!manualClass.trim()} onClick={()=>handleClassSelect({title:manualClass,description:'User-defined reference class.'})} className="underline text-sm disabled:opacity-50">Use this class</button>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 3: BASE RATE REVEAL */}
-          {step === 3 && (
-            <motion.div
-              key="step3"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]"
-            >
-              <div className="mb-8 text-center">
-                <h2 className="text-2xl font-display mb-2">3. The Outside View</h2>
-                <p className="font-sans text-ink/70 text-sm">Find an actual observed rate for your chosen reference class. Without data, a historical rate is unknown.</p>
-              </div>
-
-              <div className="space-y-4 mb-8">
-                <div className="bg-warm/50 border border-accent-gray p-4">
-                  <h3 className="font-accent font-bold">{selectedClass?.title}</h3>
-                  <p className="text-sm text-ink/70 mt-2">{selectedClass?.description}</p>
-                </div>
-                <p className="text-sm">Define success consistently across a relevant set of observed cases. Use counts from a credible source, not a guess.</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="text-sm font-accent">Successful cases<input type="number" min="0" step="1" value={successes} onChange={e=>setSuccesses(e.target.value)} className="w-full mt-2 p-3 border border-accent-gray"/></label>
-                  <label className="text-sm font-accent">Total cases<input type="number" min="1" step="1" value={sampleSize} onChange={e=>setSampleSize(e.target.value)} className="w-full mt-2 p-3 border border-accent-gray"/></label>
-                </div>
-                <label className="block text-sm font-accent">Source and definition of success<textarea value={dataSource} onChange={e=>setDataSource(e.target.value)} maxLength={800} placeholder="Dataset, source, period, and what counted as success" className="w-full mt-2 p-3 border border-accent-gray h-24"/></label>
-                {observedRate!==null && <div className="bg-red-50 border border-red-200 p-4 text-center"><p className="text-sm text-red-700">Observed rate from your supplied data (not independently verified)</p><p className="font-display text-4xl text-red-700">{observedRate.toFixed(1)}%</p></div>}
-                <button disabled={!validSample} onClick={handleCalibrate} className="w-full bg-ink text-warm py-4 font-accent uppercase tracking-widest text-sm disabled:opacity-50">Calibrate Your Forecast</button>
-                <button onClick={()=>setNoData(true)} className="underline text-sm">I don't have comparable data yet</button>
-                {noData && <div role="status" className="bg-warm/50 border border-accent-gray p-4 text-sm">Base rate unknown. Keep your initial estimate separate; find a source with comparable cases, a consistent outcome definition and sample size. No adjusted forecast has been calculated.</div>}
-                <button className="underline text-sm block" onClick={()=>setStep(2)}>Back to reference classes</button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 4: CALIBRATION */}
-          {step === 4 && (
-            <motion.div
-              key="step4"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]"
-            >
-              <div className="mb-8">
-                <h2 className="text-2xl font-display mb-2">4. The Calibration</h2>
-                <p className="font-sans text-ink/70 text-sm">
-                  To adjust the forecast, you must justify the variance. Why is your situation different from the historical average?
-                </p>
-              </div>
-
-              <div className="space-y-6 mb-8">
-                <div>
-                  <label className="flex items-center gap-2 font-accent font-medium mb-2 text-sm uppercase tracking-wide text-emerald-700">
-                    <CheckCircle className="w-4 h-4" /> Reasons it might perform BETTER
-                  </label>
-                  <textarea
-                    value={reasonsBetter}
-                    onChange={(e) => setReasonsBetter(e.target.value)}
-                    placeholder="e.g., We have secured 50% more funding than typical projects..."
-                    className="w-full p-4 border-2 border-emerald-200 focus:border-emerald-600 outline-none font-sans resize-none h-24 bg-emerald-50/30"
-                  />
-                </div>
-
-                <div>
-                  <label className="flex items-center gap-2 font-accent font-medium mb-2 text-sm uppercase tracking-wide text-red-700">
-                    <AlertTriangle className="w-4 h-4" /> Reasons it might perform WORSE
-                  </label>
-                  <textarea
-                    value={reasonsWorse}
-                    onChange={(e) => setReasonsWorse(e.target.value)}
-                    placeholder="e.g., Our team has never worked together before..."
-                    className="w-full p-4 border-2 border-red-200 focus:border-red-600 outline-none font-sans resize-none h-24 bg-red-50/30"
-                  />
-                </div>
-              </div>
-
-              <div className="mb-6">
-                <label className="block text-sm font-accent">Outside-view weight: {outsideWeight}% (inside view: {100-outsideWeight}%)</label>
-                <input type="range" min="0" max="100" value={outsideWeight} onChange={e=>setOutsideWeight(Number(e.target.value))} className="w-full mt-3 accent-ink"/>
-                <p className="text-sm text-ink/70">Choose a weight that reflects the relevance and quality of your observed data. This is an illustrative blend, not a statistically calibrated model.</p>
-              </div>
-              <button
-                onClick={calculateAdjustedForecast}
-                className="w-full bg-ink text-warm py-4 font-accent uppercase tracking-widest text-sm hover:bg-ink/90 transition-colors flex items-center justify-center gap-2"
-              >
-                Generate Adjusted Forecast <ArrowRight className="w-4 h-4" />
-              </button>
-            </motion.div>
-          )}
-
-          {/* STEP 5: ADJUSTED FORECAST */}
-          {step === 5 && (
-            <motion.div
-              key="step5"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]"
-            >
-              <div className="mb-8 text-center">
-                <h2 className="text-2xl font-display mb-2">5. The Synthesis</h2>
-                <p className="font-sans text-ink/70 text-sm">Your illustrative adjusted forecast.</p>
-              </div>
-
-              <div className="bg-emerald-50 border-2 border-emerald-200 p-6 mb-8 text-center relative overflow-hidden">
-                <h3 className="font-accent text-sm uppercase tracking-widest text-emerald-700 font-bold mb-2">Adjusted Forecast</h3>
-                <div className="text-6xl font-display text-emerald-700 mb-2">{adjustedForecast}%</div>
-                <p className="font-sans text-sm text-emerald-900/80 max-w-md mx-auto">
-                  Weighted blend of your initial estimate and the rate calculated from your supplied data.
-                </p>
-              </div>
-
-              <div className="mb-12">
-                <NumberLine intuitive={intuitiveEstimate} base={baseRate} adjusted={adjustedForecast} />
-              </div>
-
-              <div className="bg-warm/50 p-4 border border-accent-gray mb-8">
-                <h4 className="font-accent text-xs uppercase tracking-widest text-ink/60 mb-2">How this was calculated</h4>
-                <p className="font-sans text-sm text-ink/80">
-                  Outside view {outsideWeight}% × {baseRate?.toFixed(1)}%; inside view {100-outsideWeight}% × {intuitiveEstimate}%. {baseRateExplanation}
-                </p>
-              </div>
-
-              <button
-                onClick={() => setStep(6)}
-                className="w-full bg-ink text-warm py-4 font-accent uppercase tracking-widest text-sm hover:bg-ink/90 transition-colors flex items-center justify-center gap-2"
-              >
-                Rate Your Confidence <ArrowRight className="w-4 h-4" />
-              </button>
-            </motion.div>
-          )}
-
-          {/* STEP 6: CONFIDENCE RATING */}
-          {step === 6 && (
-            <motion.div
-              key="step6"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white border-2 border-ink p-8 shadow-[8px_8px_0px_0px_rgba(26,26,26,1)]"
-            >
-              <div className="mb-8 text-center">
-                <h2 className="text-2xl font-display mb-2">6. Final Calibration</h2>
-                <p className="font-sans text-ink/70 text-sm">
-                  How confident are you in this adjusted forecast of <span className="font-bold text-emerald-700">{adjustedForecast}%</span>?
-                </p>
-              </div>
-
-              <div className="flex justify-between gap-2 mb-2">
-                {[1, 2, 3, 4, 5].map((rating) => (
-                  <button
-                    key={rating}
-                    onClick={() => setFinalConfidence(rating)}
-                    className={`flex-1 py-4 border-2 font-accent text-lg font-bold transition-colors ${
-                      finalConfidence === rating
-                        ? "bg-ink text-warm border-ink"
-                        : "bg-warm/50 text-ink border-accent-gray hover:border-ink"
-                    }`}
-                  >
-                    {rating}
-                  </button>
-                ))}
-              </div>
-              <div className="flex justify-between text-xs font-accent text-ink/50 mb-8 px-2 uppercase tracking-widest">
-                <span>1 - Highly Skeptical</span>
-                <span>5 - Fully Accept</span>
-              </div>
-
-              {finalConfidence !== null && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  className="mb-8 p-4 border border-accent-gray bg-warm/30"
-                >
-                  <h4 className="font-accent text-xs uppercase tracking-widest text-ink/60 mb-2">Calibration Note</h4>
-                  <p className="font-sans text-sm text-ink/80">
-                    {finalConfidence <= 2
-                      ? "It's natural to resist the outside view when it conflicts with our inside view. Keep this forecast saved and see how reality unfolds—you might be the exception, but the relevance and quality of the historical data matter."
-                      : finalConfidence === 3
-                      ? "A healthy balance of skepticism and realism. You acknowledge the historical data while maintaining some belief in your unique circumstances."
-                      : "You've integrated an outside view. Check that your data and the chosen reference class are relevant before relying on the forecast."}
-                  </p>
-                </motion.div>
-              )}
-
-              <div className="mb-8 border-t border-accent-gray pt-6">
-                <button
-                  onClick={() => setShowScience(!showScience)}
-                  className="flex items-center justify-between w-full text-left font-accent text-sm uppercase tracking-widest text-ink/70 hover:text-ink transition-colors"
-                >
-                  <span>The Science: Combating Optimism Bias</span>
-                  <ChevronDown className={`w-4 h-4 transition-transform ${showScience ? 'rotate-180' : ''}`} />
-                </button>
-                <AnimatePresence>
-                  {showScience && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="pt-4 font-sans text-sm text-ink/80 space-y-3">
-                        <p>
-                          Humans naturally suffer from <strong>optimism bias</strong> and the <strong>planning fallacy</strong>—we consistently underestimate the time, costs, and risks of future actions while overestimating the benefits. We focus too much on our specific plan (the <em>inside view</em>).
-                        </p>
-                        <p>
-                          <strong>Reference class forecasting</strong> forces us to look at the <em>outside view</em>—what actually happened in similar past situations. By anchoring our estimates to historical reality before adjusting for our unique circumstances, we create significantly more accurate and resilient plans.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <button
-                onClick={reset}
-                className="w-full bg-transparent border-2 border-ink text-ink py-4 font-accent uppercase tracking-widest text-sm hover:bg-ink hover:text-warm transition-colors"
-              >
-                Start New Forecast
-              </button>
-            </motion.div>
-          )}
-
-        </AnimatePresence>
-      </main>
-    </div>
-  );
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, CheckCircle2, Circle, CircleDot, Info, Loader2, Printer, Search, Lightbulb } from 'lucide-react';
+import { generateReferenceClasses, type ReferenceClass } from './lib/ai';
+import { probability, observedSample, weightedForecast, formatPercent, percentagePointChange, contextKey, classKey } from './forecastModel.mjs';
+type Chosen = ReferenceClass & {
+    origin: 'manual' | 'AI suggestion';
+};
+const STAGES = ['Define the forecast', 'Choose a reference class', 'Record the evidence', 'Assess the differences', 'Compare forecasts', 'Forecast record'];
+const EXAMPLE = { plan: 'A fictional regional logistics team is introducing a new delivery process.', success: 'Reach at least 95% on-time deliveries.', horizon: 'Six months after rollout', initial: '80', title: 'Comparable regional logistics teams introducing delivery-process improvements', successes: '12', total: '30', source: 'Fictional practice dataset: 12 of 30 comparable teams reached 95% on-time deliveries within six months. No real-world claim is made.', limitations: 'The practice data are synthetic; a real dataset would require matching inclusion criteria, dates and definitions.', better: 'A tested routing system may improve delivery reliability.', worse: 'The team has limited experience with the new process.' };
+const primary = 'br-button br-primary', secondary = 'br-button br-secondary';
+function Field({ label, value, onChange, placeholder, max = 600, rows = 3, optional = false, help }: {
+    label: string;
+    value: string;
+    onChange: (s: string) => void;
+    placeholder?: string;
+    max?: number;
+    rows?: number;
+    optional?: boolean;
+    help?: string;
+}) {
+    const id = React.useId();
+    return <div className="br-field">
+    <label htmlFor={id}>
+    {label}
+    {optional && <span className="br-optional"> (optional)</span>}
+    </label>
+    {help && <p id={id + '-help'} className="br-hint">{help}</p>}
+    <textarea id={id} aria-describedby={help ? id + '-help' : undefined} aria-required={!optional} value={value} onChange={e => onChange(e.target.value)} rows={rows} maxLength={max} placeholder={placeholder}/>
+    {value.length >= max * .85 && <small>{value.length}/{max}</small>}
+    </div>;
 }
+function Note({ label, value }: {
+    label: string;
+    value: React.ReactNode;
+}) {
+    return <div className="br-note">
+    <span>{label}</span>
+    <p>{value || 'Not recorded'}</p>
+    </div>;
+}
+function Compare({ initial, rate, adjusted }: {
+    initial: number | null;
+    rate: number | null;
+    adjusted?: number | null;
+}) {
+    const rows = [{ label: 'Initial estimate', value: initial, tone: 'inside' }, { label: 'Observed rate', value: rate, tone: 'outside' }, ...(adjusted == null ? [] : [{ label: 'Illustrative blend', value: adjusted, tone: 'blend' }])];
+    return <figure className="br-compare" aria-label="Probability comparison on a shared zero to one hundred percent scale">
+    <figcaption>Forecast comparison</figcaption>
+    <div className="br-axis">
+    <span>0%</span>
+    <span>25%</span>
+    <span>50%</span>
+    <span>75%</span>
+    <span>100%</span>
+    </div>
+        {rows.map(r => <div key={r.label} className={'br-chart-row ' + r.tone}>
+        <div className="br-chart-label">
+        <span>{r.label}</span>
+        <strong>{formatPercent(r.value)}</strong>
+        </div>
+        <div className="br-track" aria-hidden="true">{r.value !== null && <>
+            <div className="br-fill" style={{ width: `${r.value}%` }}/>
+            <span className="br-marker" style={{ left: `${r.value}%` }}/>
+            </>}</div>
+        </div>)}
+    </figure>;
+}
+function Next({ children, onClick, disabled = false }: {
+    children: React.ReactNode;
+    onClick: () => void;
+    disabled?: boolean;
+}) {
+    return <button className={primary} disabled={disabled} onClick={onClick}>
+    {children}
+    <ArrowRight size={18}/>
+    </button>;
+}
+function Back({ onClick, disabled = false }: {
+    onClick: () => void;
+    disabled?: boolean;
+}) { return <button className={secondary} disabled={disabled} onClick={onClick}><ChevronLeft size={18}/> Previous</button>; }
+export default function App() {
+    const [step, setStep] = useState(0), [maxReached, setMaxReached] = useState(0), [demo, setDemo] = useState(false);
+    const [plan, setPlan] = useState(''), [success, setSuccess] = useState(''), [horizon, setHorizon] = useState(''), [initialText, setInitialText] = useState('');
+    const [committedScope, setCommittedScope] = useState('');
+    const [suggestions, setSuggestions] = useState<Chosen[]>([]), [manual, setManual] = useState(''), [choice, setChoice] = useState<'manual' | number>('manual'), [selected, setSelected] = useState<Chosen | null>(null);
+    const [busy, setBusy] = useState(false), [error, setError] = useState('');
+    const requestLock = useRef(false);
+    const [successes, setSuccesses] = useState(''), [total, setTotal] = useState(''), [source, setSource] = useState(''), [limitations, setLimitations] = useState('');
+    const [noData, setNoData] = useState(false), [research, setResearch] = useState('');
+    const [better, setBetter] = useState(''), [worse, setWorse] = useState(''), [weight, setWeight] = useState(100), [weightReason, setWeightReason] = useState('');
+    const [confidence, setConfidence] = useState(''), [nextEvidence, setNextEvidence] = useState('');
+    const heading = useRef<HTMLHeadingElement>(null);
+    const route = useRef({ cap: 0, step: 0, busy: false, noData: false });
+    const requestGeneration = useRef(0);
+    const [wide, setWide] = useState(() => window.matchMedia('(min-width: 961px)').matches);
+    useEffect(() => { const q = window.matchMedia('(min-width: 961px)'); const fn = () => setWide(q.matches); q.addEventListener('change', fn); return () => q.removeEventListener('change', fn); }, []);
+    useEffect(() => {
+        window.history.replaceState({ ...window.history.state, brStage: 0 }, '');
+        const onPop = (event: PopStateEvent) => {
+            const target = event.state?.brStage;
+            if (!Number.isInteger(target) || target < 0 || target > 6)
+                return;
+            const current = route.current;
+            // A browser Back can leave an in-flight AI request; ignore its late response.
+            if (current.busy && target !== 2) {
+                requestGeneration.current++;
+                requestLock.current = false;
+                setBusy(false);
+            }
+            const next = Math.min(target, current.cap);
+            setStep(current.noData && next > 3 && next < 6 ? 3 : next);
+        };
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
+    useEffect(() => { if (!plan.trim())
+        return; const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', onUnload); return () => window.removeEventListener('beforeunload', onUnload); }, [plan]);
+    useEffect(() => { if (step > 0) {
+        heading.current?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    } }, [step]);
+    const initial = probability(initialText), scope = contextKey(plan, success, horizon), validIntake = Boolean(plan.trim() && success.trim() && horizon.trim() && initial !== null);
+    const scopeChanged = Boolean(committedScope && scope !== committedScope), sample = observedSample(successes, total, source), rate = noData ? null : sample?.rate ?? null;
+    const adjusted = rate === null || initial === null ? null : weightedForecast(initial, rate, weight);
+    const candidate: Chosen | null = choice === 'manual' ? (manual.trim() ? { title: manual.trim(), description: 'User-defined reference class.', origin: 'manual' } : null) : suggestions[choice] ?? null;
+    const classChanged = Boolean(selected && candidate && classKey(candidate) !== classKey(selected));
+    const validAdjustment = weight === 100 || Boolean(weightReason.trim());
+    const classMatches = selected && candidate && classKey(selected) === classKey(candidate);
+    const cap = !validIntake || scopeChanged ? 1 : !classMatches ? 2 : noData ? 6 : !sample ? 3 : !validAdjustment ? 4 : 6;
+    route.current = { cap: Math.min(maxReached, cap), step, busy, noData };
+    function go(target: number) { if (target === step)
+        return; window.history.pushState({ ...window.history.state, brStage: target }, ''); setMaxReached(n => Math.max(n, target)); setStep(target); }
+    useEffect(() => { setConfidence(''); }, [scope, initial, selected, successes, total, source, limitations, noData, better, worse, weight, weightReason]);
+    function clearEvidence() { setSuccesses(''); setTotal(''); setSource(''); setLimitations(''); setNoData(false); setResearch(''); setBetter(''); setWorse(''); setWeight(100); setWeightReason(''); setConfidence(''); setNextEvidence(''); }
+    function clearClass() { setSuggestions([]); setManual(''); setChoice('manual'); setSelected(null); setError(''); clearEvidence(); }
+    function reset() { setStep(0); setMaxReached(0); window.history.replaceState({ ...window.history.state, brStage: 0 }, ''); setDemo(false); setPlan(''); setSuccess(''); setHorizon(''); setInitialText(''); setCommittedScope(''); clearClass(); }
+    function loadExample() { reset(); setDemo(true); setPlan(EXAMPLE.plan); setSuccess(EXAMPLE.success); setHorizon(EXAMPLE.horizon); setInitialText(EXAMPLE.initial); setCommittedScope(contextKey(EXAMPLE.plan, EXAMPLE.success, EXAMPLE.horizon)); setManual(EXAMPLE.title); setSelected({ title: EXAMPLE.title, description: 'User-defined reference class.', origin: 'manual' }); setSuccesses(EXAMPLE.successes); setTotal(EXAMPLE.total); setSource(EXAMPLE.source); setLimitations(EXAMPLE.limitations); setBetter(EXAMPLE.better); setWorse(EXAMPLE.worse); go(1); }
+    function commitScope() { if (!validIntake)
+        return; if (scopeChanged) {
+        clearClass();
+        setMaxReached(1);
+    } setCommittedScope(scope); go(2); }
+    async function suggest() { if (requestLock.current || !validIntake)
+        return; requestLock.current = true; const gen = ++requestGeneration.current; setBusy(true); setError(''); try {
+        const result = await generateReferenceClasses(`Situation: ${plan.trim()}\nSuccess: ${success.trim()}\nTime horizon: ${horizon.trim()}`);
+        if (gen !== requestGeneration.current)
+            return;
+        setSuggestions(result.map(c => ({ ...c, origin: 'AI suggestion' })));
+        setChoice('manual');
+    }
+    catch (e) {
+        if (gen === requestGeneration.current)
+            setError(e instanceof Error ? e.message : 'AI suggestions unavailable. Define your own reference class.');
+    }
+    finally {
+        if (gen === requestGeneration.current) {
+            requestLock.current = false;
+            setBusy(false);
+        }
+    } }
+    function commitClass() { if (!candidate)
+        return; if (classChanged) {
+        clearEvidence();
+        setMaxReached(2);
+    } setSelected(candidate); go(3); }
+    function editEvidence() { setNoData(false); setMaxReached(n => Math.min(n, 3)); }
+    function editAdjustment() { setMaxReached(n => Math.min(n, 4)); }
+    function useEvidence() { if (!sample)
+        return; setNoData(false); if (noData)
+        setMaxReached(3); go(4); }
+    function recordUnknown() { setNoData(true); go(6); }
+    const moveBack = () => go(step === 6 && noData ? 3 : Math.max(0, step - 1));
+    const title = step === 0 ? 'Start with what usually happens' : STAGES[step - 1];
+    const countIssue = (successes !== '' || total !== '') && (!/^\d+$/.test(successes.trim()) && successes !== '' || !/^\d+$/.test(total.trim()) && total !== '' || total !== '' && Number(total) < 1 || successes !== '' && total !== '' && Number(successes) > Number(total) || [successes, total].some(v => v !== '' && !Number.isSafeInteger(Number(v))));
+    return <div className="br-app">
 
+    <header className="br-header">
+    <a className="br-gallery" href="/#interactive-artifacts"><ChevronLeft size={17}/> Interactive artifacts</a>
+    <h1>Base Rate Finder</h1>
+    <div aria-hidden="true"/>
+    <p>Start with the outside view. Then account for what makes your situation different.</p>
+    </header>
+
+    <div className={step === 0 ? 'br-single' : 'br-layout'}>
+
+        {step > 0 && <aside className="br-sidebar" aria-label="Forecast context">
+        <section className="br-side-card br-journey-card">
+        <h3>Your journey</h3>
+        <ol className="br-journey">{STAGES.map((s, i) => <li key={s}><button type="button" className={i + 1 === step ? 'current' : ''} aria-current={i + 1 === step ? 'step' : undefined} disabled={busy || i + 1 >= step || (noData && (i === 3 || i === 4))} onClick={() => go(i + 1)}>
+            {i + 1 === step ? <CircleDot size={17}/> : i + 1 < step && !(noData && i >= 3) ? <CheckCircle2 size={17}/> : <Circle size={17}/>}
+            <span>
+            {s}
+            {noData && (i === 3 || i === 4) && step === 6 ? ' (skipped)' : ''}
+            </span>
+            </button></li>)}</ol>
+        </section>
+        <section className="br-side-card br-context-card"><details open={wide}>
+        <summary>Forecast context</summary>
+        {demo && <p className="br-demo">Fictional practice example</p>}
+        <Note label="Situation" value={plan.trim()}/>
+        <Note label="Success" value={success.trim()}/>
+        <Note label="Time horizon" value={horizon.trim()}/>
+        <Note label="Initial estimate" value={initial === null ? 'Not recorded' : formatPercent(initial)}/>
+            {step >= 3 && <>
+            <Note label="Reference class" value={selected?.title}/>
+            {step >= 4 && <Note label="Observed rate" value={rate === null ? 'Unknown' : `${formatPercent(rate)} (${sample?.successes}/${sample?.total})`}/>}
+            </>}
+        </details></section>
+        </aside>}
+
+    <main className="br-main"><article className="br-card" aria-busy={busy}>
+
+        {step > 0 && <div className="br-progress">
+        <span>Stage {step} of {STAGES.length}</span>
+        <progress aria-label="Forecast journey progress" max={6} value={step}/>
+        </div>}
+
+    <h2 ref={heading} tabIndex={-1}>{title}</h2>
+
+        {step === 0 && <>
+        <p className="br-intro">We often forecast using the details of our own plan and overlook how similar situations actually turned out. Build a forecast that starts with comparable evidence, rather than an appealing story.</p>
+        <div className="br-intro-grid">
+        <div>
+        <strong>Inside view</strong>
+        <p>Define a measurable outcome and record your own estimate before seeing any data.</p>
+        </div>
+        <div>
+        <strong>Outside view</strong>
+        <p>Identify comparable cases and calculate the observed success rate, if evidence exists.</p>
+        </div>
+        <div>
+        <strong>Adjustment</strong>
+        <p>Compare views, weigh differences and produce a transparent forecast record.</p>
+        </div>
+        </div>
+        <div className="br-callout">
+        <Info size={20}/>
+        <p>AI can suggest where to look, but cannot retrieve or verify historical rates here. If you have no data, the tool will record what's unknown rather than invent a baseline.</p>
+        </div>
+        <div className="br-actions">
+        <Next onClick={() => go(1)}>{plan.trim() ? 'Resume forecasting' : 'Start forecasting'}</Next>
+        <button className={secondary} onClick={() => { if (!plan.trim() || window.confirm('Load the fictional example? Your current forecast will be replaced.'))
+            loadExample(); }}><Lightbulb size={17}/> Try a fictional example</button>
+        </div>
+        <p className="br-hint">No AI is required. Entries are kept in this session. Only the optional AI request transmits the forecast context; you can also save a local PDF.</p>
+        </>}
+
+        {step === 1 && <>
+        <p className="br-description">Define the event so the outcome can be checked later. Record your first estimate before looking at the outside view.</p>
+        <div className="br-fields">
+        <Field label="Situation or plan" value={plan} onChange={setPlan} max={1000} placeholder="e.g., We're introducing a new delivery process."/>
+        <Field label="What counts as success?" value={success} onChange={setSuccess} max={600} rows={2} placeholder="e.g., Reach 95% on-time deliveries."/>
+        <Field label="By when?" value={horizon} onChange={setHorizon} max={300} rows={2} placeholder="e.g., Within six months of rollout."/>
+        <div className="br-field">
+        <label htmlFor="initial-estimate">Your initial probability of success (%)</label>
+        <input id="initial-estimate" type="number" min="0" max="100" step="any" inputMode="decimal" placeholder="0–100" value={initialText} onChange={e => { setInitialText(e.target.value); if (maxReached > 1)
+            setMaxReached(1); }}/>
+        <p className="br-hint">0% means impossible; 100% means certain. Use your genuine estimate, not a default. {maxReached >= 3 && 'If you revise it after seeing evidence, it is no longer an independent pre-evidence estimate.'}</p>
+        {initialText !== '' && initial === null && <p role="alert" className="br-error">Enter a number from 0 to 100.</p>}
+        </div>
+        </div>
+            {scopeChanged && <div className="br-callout">
+            <Info size={18}/>
+            <p>Changing the event, success definition or horizon will clear the reference class and dependent evidence. Your initial estimate is retained.</p>
+            </div>}
+        <div className="br-footer">
+        <Back onClick={() => go(0)}/>
+        <Next disabled={!validIntake} onClick={commitScope}>Choose a reference class</Next>
+        </div>
+        </>}
+
+        {step === 2 && <>
+        <p className="br-description">Which prior cases are genuinely comparable? A useful class is broad enough to contain evidence but narrow enough to share the same success definition and time horizon.</p>
+        <div className="br-callout">
+        <Search size={21}/>
+        <p>AI-generated classes are search directions, not verified datasets. Only your situation, success definition and horizon are sent for suggestions. Avoid confidential details.</p>
+        </div>
+        <button className={secondary} disabled={busy} onClick={suggest}>
+        {busy ? <Loader2 className="br-spin" size={18}/> : <Search size={18}/>}
+        {busy ? 'Finding suggestions…' : suggestions.length ? 'Refresh AI suggestions' : 'Suggest reference classes with AI'}
+        </button>
+        {busy && <p role="status" className="br-hint">Requesting suggestions. You can choose a class when the request finishes.</p>}
+        {error && <div className="br-error-box" role="alert">{error} Your manual option remains available.</div>}
+        <fieldset className="br-options" disabled={busy}>
+        <legend>Choose one reference class</legend>
+            {suggestions.map((s, i) => <label className={'br-option ' + (choice === i ? 'selected' : '')} key={s.title}>
+            <input type="radio" name="reference" checked={choice === i} onChange={() => setChoice(i)}/>
+            <div>
+            <strong>{s.title}</strong>
+            <p>{s.description}</p>
+            <small>AI suggestion · not verified</small>
+            </div>
+            </label>)}
+        <label className={'br-option ' + (choice === 'manual' ? 'selected' : '')}>
+        <input type="radio" name="reference" checked={choice === 'manual'} onChange={() => setChoice('manual')}/>
+        <div>
+        <strong>Define my own reference class</strong>
+        <p>Use a group of similar past cases you can investigate.</p>
+        </div>
+        </label>
+            {choice === 'manual' && <div className="br-field">
+            <label htmlFor="manual-class">Reference class name</label>
+            <input id="manual-class" value={manual} onChange={e => setManual(e.target.value)} maxLength={160} placeholder="e.g., Regional logistics teams with similar delivery targets"/>
+            </div>}
+        </fieldset>
+        {classChanged && <p className="br-callout">Changing the selected class clears the old evidence and adjustment so they cannot be applied to unrelated cases.</p>}
+        <div className="br-footer">
+        <Back onClick={moveBack} disabled={busy}/>
+        <Next disabled={!candidate || busy} onClick={commitClass}>Record evidence</Next>
+        </div>
+        </>}
+
+        {step === 3 && <>
+        <p className="br-description">Enter observed counts from comparable cases. The numerator must count the same success event over the same horizon as your forecast.</p>
+        <div className="br-callout">
+        <Info size={20}/>
+        <div>
+        <strong>{selected?.title}</strong>
+        <p>{selected?.description}</p>
+        <p className="br-hint">{selected?.origin === 'AI suggestion' ? 'AI-suggested class; independently check comparability.' : 'User-defined class.'}</p>
+        </div>
+        </div>
+        {demo && <p className="br-demo">Practice data only. These counts are fictional.</p>}
+        <div className="br-fields">
+        <div className="br-two">
+        <div className="br-field">
+        <label htmlFor="success-count">Successful cases</label>
+        <input id="success-count" type="number" min="0" step="1" value={successes} placeholder="e.g., 12" onChange={e => { setSuccesses(e.target.value); editEvidence(); }}/>
+        </div>
+        <div className="br-field">
+        <label htmlFor="total-count">Total comparable cases</label>
+        <input id="total-count" type="number" min="1" step="1" value={total} placeholder="e.g., 30" onChange={e => { setTotal(e.target.value); editEvidence(); }}/>
+        </div>
+        </div>
+        {countIssue && <p role="alert" className="br-error">Use whole numbers, with at least one total case and no more successes than total cases.</p>}
+        <Field label="Data source and inclusion criteria" value={source} onChange={v => { setSource(v); editEvidence(); }} rows={3} max={1000} placeholder="Dataset or report, dates, included cases, outcome and horizon." help="Record enough detail to find the source again. The tool does not independently verify it."/>
+        <Field label="Evidence limitations" value={limitations} onChange={v => { setLimitations(v); editEvidence(); }} max={800} optional placeholder="e.g., Small sample, selection bias, outcome definitions differ."/>
+        </div>
+            {sample && <div className="br-result outside">
+            <span>{demo ? 'Fictional practice rate' : 'Observed rate from supplied data'}</span>
+            <strong>{formatPercent(sample.rate)}</strong>
+            <p>{sample.successes} of {sample.total} comparable cases succeeded. {sample.total < 30 ? 'Small samples can be especially unstable. ' : ''}An observed sample rate is not automatically a reliable estimate for the wider population.</p>
+            </div>}
+        <details className="br-help">
+        <summary>What if I don't have comparable data?</summary>
+        <p>Search internal outcome records, published benchmark datasets or a relevant industry study. Check that unsuccessful cases are included, outcomes match and the observation period is comparable. A guess is not a base rate.</p>
+        <Field label="Next evidence to seek" value={research} onChange={setResearch} optional rows={2} max={500} placeholder="e.g., Obtain outcomes for comparable delivery rollouts from operations records."/>
+        </details>
+        <div className="br-actions"><button className={secondary} onClick={recordUnknown}>Continue without a base rate <ArrowRight size={17}/></button></div>
+        <div className="br-footer">
+        <Back onClick={moveBack}/>
+        <Next disabled={!sample || Boolean(countIssue)} onClick={useEvidence}>Assess the differences</Next>
+        </div>
+        </>}
+
+        {step === 4 && <>
+        <p className="br-description">Start from the observed rate. Consider evidence that your case may perform better or worse. Reason quality matters, not the number of reasons typed.</p>
+        <Compare initial={initial} rate={rate}/>
+        <div className="br-fields">
+        <Field label="Why success may be more likely" value={better} onChange={v => { setBetter(v); editAdjustment(); }} optional max={800} placeholder="What relevant evidence suggests higher odds?"/>
+        <Field label="Why success may be less likely" value={worse} onChange={v => { setWorse(v); editAdjustment(); }} optional max={800} placeholder="What relevant evidence, risks or differences suggest lower odds?"/>
+        <div className="br-field br-weight">
+        <label htmlFor="outside-weight">Weight given to observed rate: {weight}%</label>
+        <input id="outside-weight" type="range" min="0" max="100" step="1" value={weight} onChange={e => { setWeight(Number(e.target.value)); editAdjustment(); }}/>
+        <div className="br-range-labels">
+        <span>0% · all inside view</span>
+        <span>100% · all outside view</span>
+        </div>
+        <p className="br-hint">Starting point: 100% outside view. Move toward your initial estimate only if you can justify doing so. Weighting is a transparent illustration, not a validated forecasting model.</p>
+        <div className="br-live" aria-live="polite">Illustrative blend: <strong>{formatPercent(adjusted)}</strong></div>
+        </div>
+        <Field label="Why this weight?" value={weightReason} onChange={v => { setWeightReason(v); editAdjustment(); }} optional={weight === 100} max={800} rows={3} placeholder="Explain data quality, similarity and the evidence supporting any adjustment."/>
+        </div>
+        <div className="br-footer">
+        <Back onClick={moveBack}/>
+        <Next disabled={!validAdjustment || adjusted === null} onClick={() => go(5)}>Compare forecasts</Next>
+        </div>
+        </>}
+
+        {step === 5 && <>
+        <p className="br-description">This is the arithmetic blend of your initial estimate and observed rate using the weight you chose. It is not an AI prediction or a calibrated probability model.</p>
+        <div className="br-result blend">
+        <span>Illustrative adjusted forecast</span>
+        <strong>{formatPercent(adjusted)}</strong>
+        <p>{initial !== null && adjusted !== null ? `${percentagePointChange(initial, adjusted)} from your initial estimate` : ''}</p>
+        </div>
+        <Compare initial={initial} rate={rate} adjusted={adjusted}/>
+        <div className="br-callout">
+        <Info size={19}/>
+        <div>
+        <strong>How it was calculated</strong>
+        <p>{weight}% × {formatPercent(rate)} + {100 - weight}% × {formatPercent(initial)} = {formatPercent(adjusted)}</p>
+        <p className="br-hint">Rounded to one decimal place using the unrounded observed rate. The blend stays between its two inputs; new evidence might justify a different forecast.</p>
+        </div>
+        </div>
+        <div className="br-footer">
+        <Back onClick={moveBack}/>
+        <Next onClick={() => go(6)}>Review forecast record</Next>
+        </div>
+        </>}
+
+        {step === 6 && <>
+        <div className="br-record-top">
+        <p className="br-description">Your forecast record · {new Date().toLocaleDateString()}</p>
+        <button className={secondary + ' br-no-print'} onClick={() => window.print()}><Printer size={18}/> Print / save PDF</button>
+        </div>
+        {demo && <p className="br-demo">Fictional practice example. No real-world data are claimed.</p>}
+            {noData ? <div className="br-result unknown">
+            <span>Base rate unknown</span>
+            <strong>No adjusted forecast</strong>
+            <p>Without comparable data, the initial estimate remains an inside-view judgment, not an evidence-based forecast.</p>
+            </div> : <div className="br-result blend">
+            <span>Illustrative adjusted forecast</span>
+            <strong>{formatPercent(adjusted)}</strong>
+            <p>Not a calibrated statistical model.</p>
+            </div>}
+        <Compare initial={initial} rate={rate} adjusted={noData ? null : adjusted}/>
+        <section className="br-record-section">
+        <h3>Forecast definition</h3>
+        <Note label="Situation" value={plan}/>
+        <div className="br-two">
+        <Note label="Success event" value={success}/>
+        <Note label="Time horizon" value={horizon}/>
+        </div>
+        <Note label="Reference class" value={selected?.title}/>
+        <Note label="Class origin and description" value={selected && `${selected.origin} — ${selected.description}`}/>
+        </section>
+        <section className="br-record-section">
+        <h3>Outside-view evidence</h3>
+            {noData ? <>
+            <Note label="Evidence status" value="No comparable data used; observed rate unknown."/>
+            <Note label="Next evidence to seek" value={research}/>
+            </> : <>
+            <Note label="Observed rate and counts" value={`${formatPercent(rate)} · ${sample?.successes} successful out of ${sample?.total} cases${demo ? ' (fictional)' : ' (user-supplied, not independently verified)'}`}/>
+            <Note label="Source and inclusion criteria" value={source}/>
+            <Note label="Limitations" value={limitations || 'Not recorded; verify relevance, selection and sample quality.'}/>
+            </>}
+        </section>
+            {!noData && <section className="br-record-section">
+            <h3>Adjustment assumptions</h3>
+            <div className="br-two">
+            <Note label="Why more likely" value={better}/>
+            <Note label="Why less likely" value={worse}/>
+            </div>
+            <Note label="Outside-view weight" value={`${weight}% · inside-view weight ${100 - weight}%`}/>
+            <Note label="Weight rationale" value={weightReason || 'Used the observed rate as the starting point without a blend adjustment.'}/>
+            <Note label="Calculation" value={`${weight}% × ${formatPercent(rate)} + ${100 - weight}% × ${formatPercent(initial)} = ${formatPercent(adjusted)}`}/>
+            </section>}
+        <section className="br-record-section">
+        <h3>Reflection and next steps</h3>
+        <div className="br-no-print">
+        <fieldset className="br-confidence">
+        <legend>Confidence in the evidence and reasoning (optional)</legend>
+            {['Low', 'Moderate', 'High', 'Not enough information'].map(c => <label key={c} className={confidence === c ? 'selected' : ''}>
+            <input type="radio" name="confidence" checked={confidence === c} onChange={() => setConfidence(c)}/>
+            {c}
+            </label>)}
+        </fieldset>
+        <p className="br-hint">Confidence is your judgment about evidence quality, not another probability of success or a measure of forecast calibration.</p>
+        <Field label="What would change your estimate?" value={nextEvidence} onChange={setNextEvidence} optional rows={3} max={800} placeholder="Evidence to obtain or conditions that would trigger a forecast update."/>
+        </div>
+        <div className="br-print-only">
+        <Note label="Confidence in evidence and reasoning" value={confidence}/>
+        <Note label="Evidence or trigger for update" value={nextEvidence}/>
+        </div>
+        </section>
+        <details className="br-help br-no-print">
+        <summary>The science behind the outside view</summary>
+        <p>Reference-class forecasting starts with outcomes for a comparable group, rather than a story about a single case. It can help counter base-rate neglect and the planning fallacy, but relevance, outcome consistency and data quality determine how useful that baseline is. The weighted blend here is an educational aid, not a validated calibration method.</p>
+        </details>
+        <p className="br-record-footnote">This record documents judgment and uncertainty. It does not verify the source or guarantee an outcome.</p>
+        <div className="br-footer br-no-print">
+        <Back onClick={moveBack}/>
+        <button className={secondary} onClick={() => { if (window.confirm('Start a new forecast? The current session record will be cleared.'))
+            reset(); }}>Start new forecast</button>
+        </div>
+        </>}
+
+    </article></main>
+
+    </div>
+
+    </div>;
+}
