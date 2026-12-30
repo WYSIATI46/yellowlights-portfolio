@@ -6,13 +6,16 @@ import {actions} from '../server/ai/actions.mjs';
 
 const items=practicePerspectives(EXAMPLE_LENSES,true);
 const synthesis={refinedStance:'A conditional expansion is worth considering after a pilot.',vulnerabilities:['Representative sample missing','Net benefit not measured']};
-test('all example and self-guided lenses are complete and valid; no invented statistics',()=>{
+test('all eight example and self-guided lenses are complete and valid; no invented statistics',()=>{
+ assert.equal(LENSES.length,8);
  for(let i=0;i<LENSES.length;i++)for(let j=i+1;j<LENSES.length;j++){
   const names=[LENSES[i].name,LENSES[j].name];
   for(const demo of [false,true]){
    const perspectives=practicePerspectives(names,demo);
    assert.deepEqual(perspectives.map(p=>p.lens),names);
+   assert.equal(actions['second-opinion.perspectives'].validate({stance:EXAMPLE_STANCE,lenses:names}),true);
    assert.equal(actions['second-opinion.perspectives'].output({perspectives},{stance:EXAMPLE_STANCE,lenses:names}),true);
+   assert.equal(actions['second-opinion.synthesis'].validate(synthesisPayload(EXAMPLE_STANCE,perspectives,{})),true);
   }
  }
  assert.equal(validLenses([EXAMPLE_LENSES[0],EXAMPLE_LENSES[0]]),false);
@@ -54,4 +57,16 @@ test('fixed same-origin requests, ordered response and exact data contract',asyn
 test('rate limits, invalid JSON, network failures, and malformed content fail with recoverable messages',async()=>{
  for(const [fetcher,pattern] of [[async()=>Response.json({error:{code:'rate_limited'}},{status:429}),/usage limit/],[async()=>new Response('<html>'),/temporarily unavailable/],[async()=>{throw Error('private secret')},/temporarily unavailable/],[async()=>Response.json({perspectives:[null]}),/incomplete perspectives/]])await assert.rejects(generatePerspectives(EXAMPLE_STANCE,EXAMPLE_LENSES,fetcher),pattern);
  await assert.rejects(generateSynthesis(EXAMPLE_STANCE,items,{},async()=>Response.json({refinedStance:'',vulnerabilities:[]})),/incomplete review/);
+});
+
+test('implementation realist is selectable as a fourth lens and has a tailored fictional example',()=>{
+ const names=[...EXAMPLE_LENSES,'The Implementation Realist'];
+ assert.equal(validLenses(names),true);
+ assert.equal(validLenses([...names,LENSES[3].name]),false);
+ const perspectives=practicePerspectives(names,true);
+ assert.match(perspectives.at(-1).objection,/120 employees/);
+ assert.match(perspectives.at(-1).question,/training, support and safe access/);
+ assert.equal(actions['second-opinion.perspectives'].validate({stance:EXAMPLE_STANCE,lenses:names}),true);
+ assert.deepEqual(validatePerspectives({perspectives},names),perspectives);
+ assert.equal(actions['second-opinion.synthesis'].validate(synthesisPayload(EXAMPLE_STANCE,perspectives,{})),true);
 });

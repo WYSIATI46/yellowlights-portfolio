@@ -7,7 +7,7 @@ const text=(v,max=1500,min=1)=>typeof v==='string'&&v.length<=max&&v.trim().leng
 const texts=(v,min,max,len)=>Array.isArray(v)&&v.length>=min&&v.length<=max&&v.every(x=>text(x,len))&&new Set(v.map(x=>x.trim().toLowerCase())).size===v.length;
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 const int=(v,min,max)=>Number.isInteger(v)&&finite(v,min,max);
-const LENSES=["The Devil's Advocate","The Skeptical Scientist","The Affected Outsider","The Long-View Strategist","The Contrarian Expert","The Ethical Auditor","The First-Principles Thinker"];
+const LENSES=["The Devil's Advocate","The Skeptical Scientist","The Affected Outsider","The Long-View Strategist","The Contrarian Expert","The Ethical Auditor","The First-Principles Thinker","The Implementation Realist"];
 const BIASES=['anchoring','sunk_cost','framing','bandwagon','planning_fallacy','confirmation','authority','availability'];
 const biasOption=obj({text:str,bias:{type:'string',enum:[...BIASES,'none']}});
 const biasStep=obj({title:str,context:str,debiasingIntervention:str,options:arr(biasOption)});
