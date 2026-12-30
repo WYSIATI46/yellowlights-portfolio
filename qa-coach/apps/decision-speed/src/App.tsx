@@ -71,7 +71,7 @@ export default function App() {
   function startExample() {
     invalidate();
     setDecision(EXAMPLE.decision);setAnswers({...EXAMPLE.answers});setContexts({...EXAMPLE.contexts});
-    setFictional(true);setQuestion(0);setRecordDate(new Date().toLocaleDateString());setEditing(false);setStage('result');
+    setFictional(true);setQuestion(0);setRecordDate('');setEditing(false);setStage('decision');
   }
   function showResult(){
     if(!complete || !decision.trim())return;
@@ -142,7 +142,7 @@ export default function App() {
         <h1 ref={heading} tabIndex={-1}>{q.title}</h1><p className="ds-lede">{q.prompt}</p>
         <div role="group" aria-label={q.title} className="ds-options">{q.options.map((option,i)=>option&&<button type="button" className={'ds-option '+(answers[q.id]===i+1?'selected':'')} key={i} aria-pressed={answers[q.id]===i+1} onClick={()=>changeRating(q.id,i+1)}><span className="ds-option-indicator">{answers[q.id]===i+1?<Check size={16}/>:<span/>}</span><span><strong>{option[0]}</strong><small>{option[1]}</small></span></button>)}</div>
         <label className="ds-label ds-context-label" htmlFor="context">Additional context <span>(optional)</span></label><textarea id="context" rows={3} maxLength={maxContext} value={contexts[q.id]||''} onChange={e=>changeContext(q.id,e.target.value)} placeholder="What explains this rating?"/><div className="ds-count">{(contexts[q.id]||'').length} / {maxContext}</div>
-        <div className="ds-nav"><button className="ds-text-button" onClick={()=>question===0?setStage('decision'):setQuestion(question-1)}><ChevronLeft size={18}/> Back</button><div className="ds-actions">{complete&&question<5&&<button className={secondary} onClick={showResult}>View calibration</button>}<button className={primary} disabled={!answers[q.id]||(question===5&&!complete)} onClick={()=>question===5?showResult():setQuestion(question+1)}>{question===5?'View calibration':'Next dimension'} <ArrowRight size={17}/></button></div></div>
+        <div className="ds-nav"><button className="ds-text-button" onClick={()=>question===0?setStage('decision'):setQuestion(question-1)}><ChevronLeft size={18}/> Back</button><div className="ds-actions">{complete&&editing&&question<5&&<button className={secondary} onClick={showResult}>View calibration</button>}<button className={primary} disabled={!answers[q.id]||(question===5&&!complete)} onClick={()=>question===5?showResult():setQuestion(question+1)}>{question===5?'View calibration':'Next dimension'} <ArrowRight size={17}/></button></div></div>
       </section>{sidebar()}</div>}
       {stage==='result'&&profile&&<article className="ds-card ds-result" aria-label="Decision speed record">
         <div className="ds-result-top"><div><div className="ds-eyebrow">Decision speed calibration</div><h1 ref={heading} tabIndex={-1}>{profile.title}</h1><p className="ds-lede ds-wrap">{decision}</p></div><div className="ds-record-meta">{fictional&&<span className="ds-tag">Fictional example</span>}<span>{recordDate}</span></div></div>
