@@ -5,6 +5,8 @@ import {aiService} from '../services/aiService';
 import {formatWeightedScore, sameScore, rangePosition} from './decisionProtocolMath.mjs';
 import {STAGES,validNames,validWeights,completeScores,rankOptions,tiedLeaders,evenWeights,scenarioResult,sensitivity,EXAMPLE} from './decisionProtocolFlow.mjs';
 import './decisionProtocol.css';
+import protocolStyles from './decisionProtocol.css?raw';
+import printStyles from './decisionProtocolPrint.css?raw';
 
 type Item={id:string;name:string};
 type Criterion=Item&{weight:number};
@@ -59,7 +61,24 @@ const DecisionLab:React.FC=()=>{
  const judgmentName=data.judgment==='defer'?'Defer pending evidence':data.options.find(o=>o.id===data.judgment)?.name;
  const memoReady=!!(judgmentName&&data.rationale.trim()&&data.evidence.trim());
  async function copy(){try{await navigator.clipboard.writeText(memoRef.current?.innerText||'');setCopyStatus('Copied!')}catch{setCopyStatus('Copy unavailable. Select the memo text manually.')}}
- function print(){if(!memoRef.current)return;const win=window.open('','_blank');if(!win){setCopyStatus('Pop-up blocked. Allow pop-ups and try again.');return}const doc=win.document;doc.title='Decision Protocol — Decision record';const style=doc.createElement('style');style.textContent='body{font:12pt/1.5 Arial;margin:30px;color:#222;overflow-wrap:anywhere}h2,h3,h4{margin:18px 0 5px}p{margin:6px 0}section{break-inside:avoid}button{display:none}';doc.head.append(style);doc.body.append(doc.importNode(memoRef.current,true));win.focus();win.print()}
+ function print(){
+  if(!memoRef.current)return;
+  const win=window.open('','_blank');
+  if(!win){setCopyStatus('Pop-up blocked. Allow pop-ups and try again.');return}
+  const doc=win.document;
+  doc.title='Decision Protocol — Decision record';
+  doc.documentElement.lang='en';
+  const meta=doc.createElement('meta');meta.name='viewport';meta.content='width=device-width, initial-scale=1';
+  const style=doc.createElement('style');style.textContent=protocolStyles+'\n'+printStyles;
+  doc.head.append(meta,style);
+  doc.body.className='dp-shell dp-print-shell';
+  const toolbar=doc.createElement('div');toolbar.className='dp-print-toolbar';
+  const button=doc.createElement('button');button.type='button';button.className='dp-btn dp-primary';button.textContent='Print / save PDF';button.addEventListener('click',()=>win.print());
+  toolbar.append(button);
+  const hint=doc.createElement('span');hint.textContent='Choose Save as PDF in the print dialog.';toolbar.append(hint);
+  doc.body.append(toolbar,doc.importNode(memoRef.current,true));
+  win.focus();
+ }
  function aiReview(){const rawText=memoRef.current?.innerText||'';if(!rawText.trim()||rawText.length>maxMemo){setError('The record is too long for optional AI review. Your memo can still be copied or printed.');return}runAI('memo',()=>demo?Promise.resolve('**Fictional review**\n- Define the pilot’s minimum adoption threshold before launch.\n- Compare performance against a representative baseline, not just early adopters.\n- Agree in advance on a stop or expand decision at the review checkpoint.'):aiService.refineMemo(rawText),v=>{if(typeof v!=='string'||!v.trim())throw Error('AI returned an incomplete review.');setReview(v);setIncludeReview(true)})}
  return <section className="dp-shell" aria-label="Decision Protocol"><div className="dp-container">
  {stage===-1?<div className="dp-landing"><div><div className="dp-kicker">Decision Protocol</div><h2>Make the decision.<br/>Document the reasoning.</h2><p>Turn a consequential choice into a transparent decision record: frame the problem, compare alternatives, make uncertainty explicit, anticipate failure, and record your judgment.</p><div className="dp-actions"><button className={primary} onClick={()=>start(false)}>Start a decision <ArrowRight size={17}/></button><button className={secondary} onClick={()=>start(true)}><Lightbulb size={17}/> Try fictional example</button></div><p className="dp-muted">7 stages · AI assistance is optional · no live AI requests in the fictional example</p></div><aside className="dp-landing-aside"><h3>From question to decision record</h3>{STAGES.map((s,i)=><div key={s}><span>{i+1}</span>{s}</div>)}</aside></div>:<><div className="dp-top" ref={topRef}><div><span className="dp-kicker">Decision Protocol</span>{demo&&<span className="dp-demo">Fictional example</span>}</div><button className="dp-text-btn" onClick={reset}><RotateCcw size={14}/> Start over</button></div><nav className="dp-progress" aria-label="Protocol stages">{STAGES.map((s,i)=><button key={s} onClick={()=>go(i)} disabled={i>=stage} aria-current={i===stage?'step':undefined} className={i===stage?'active':i<stage?'done':''}><span>{i<stage?<Check size={14}/>:i+1}</span><span>{s}</span></button>)}</nav>

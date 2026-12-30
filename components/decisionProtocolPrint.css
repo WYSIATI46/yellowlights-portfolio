@@ -1,0 +1,99 @@
+/* The popup renders the very same memo DOM and colors as the interactive view.
+   Paper-specific overrides avoid clipped cards, stray controls, and tiny type. */
+.dp-print-shell {
+  margin: 0 auto;
+  max-width: 850px;
+  padding: 24px;
+  background: #fbfaf8;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.dp-print-shell .dp-memo {
+  color: #252522;
+  background: #fffefa;
+}
+.dp-print-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: #525754;
+}
+.dp-print-shell .dp-memo h3 { font-family: Georgia, serif; }
+.dp-print-shell .dp-memo strong,
+.dp-print-shell .dp-note > div { overflow-wrap: anywhere; }
+.dp-print-shell .dp-memo .dp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  column-gap: 12px;
+}
+.dp-print-shell .dp-range-band,
+.dp-print-shell .dp-range-mean,
+.dp-print-shell .dp-range-zero,
+.dp-print-shell .dp-track,
+.dp-print-shell .dp-track > div { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@page {
+  margin: 14mm 15mm 16mm;
+  @bottom-left {
+    content: "Yellowlights.ai  |  Decision Protocol";
+    font: 8pt Arial, Helvetica, sans-serif;
+    color: #656a66;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 8pt Arial, Helvetica, sans-serif;
+    color: #656a66;
+  }
+}
+@media print {
+  html, body.dp-print-shell { margin: 0; padding: 0; max-width: none; background: white; }
+  .dp-print-shell, .dp-print-shell * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-shadow: none !important;
+  }
+  .dp-print-toolbar { display: none !important; }
+  /* Block flow paginates predictably even for very long custom memos. */
+  .dp-print-shell .dp-memo {
+    display: block;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: white;
+    font-size: 10pt;
+    line-height: 1.4;
+  }
+  .dp-print-shell .dp-memo > * { margin: 0 0 8pt; }
+  .dp-print-shell .dp-memo > h3 { font: bold 23pt/1.2 Georgia, serif; margin: 3pt 0 5pt; break-after: avoid; }
+  .dp-print-shell .dp-kicker { font-size: 9pt; display: block; break-after: avoid; }
+  .dp-print-shell .dp-memo h4 { font-size: 12pt; margin: 11pt 0 7pt; padding-top: 7pt; break-after: avoid; }
+  .dp-print-shell .dp-memo p { font-size: 10pt; line-height: 1.4; orphans: 2; widows: 2; }
+  .dp-print-shell .dp-memo p.dp-muted, .dp-print-shell .dp-memo .dp-muted { font-size: 9pt; }
+  .dp-print-shell .dp-note > span { font-size: 8pt; }
+  .dp-print-shell .dp-note > div { font-size: 10pt; line-height: 1.4; }
+  .dp-print-shell .dp-memo .dp-note,
+  .dp-print-shell .dp-memo .dp-two,
+  .dp-print-shell .dp-memo-ratings,
+  .dp-print-shell .dp-memo-risk,
+  .dp-print-shell .dp-rankings > div { break-inside: avoid; page-break-inside: avoid; }
+  .dp-print-shell .dp-rankings { display: block; }
+  .dp-print-shell .dp-rankings > div { margin-bottom: 6pt; }
+  .dp-print-shell .dp-rankings .dp-row { font-size: 10pt; }
+  .dp-print-shell .dp-track { height: 10pt; }
+  .dp-print-shell .dp-memo-ratings,
+  .dp-print-shell .dp-memo-risk { padding: 7pt; font-size: 10pt; }
+  .dp-print-shell .dp-memo-ratings .dp-row { padding: 2pt 0; }
+  .dp-print-shell .dp-memo-risk p { margin-top: 2pt; }
+  .dp-print-shell .dp-results { display: block; break-inside: avoid; page-break-inside: avoid; }
+  .dp-print-shell .dp-results > * { margin-bottom: 6pt; }
+  .dp-print-shell .dp-metrics, .dp-print-shell .dp-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6pt; }
+  .dp-print-shell .dp-metrics .dp-note { padding: 7pt; }
+  .dp-print-shell .dp-metrics .dp-note > div { font-size: 12pt; }
+  .dp-print-shell .dp-range { height: 20pt; }
+  .dp-print-shell .dp-judgment { display: block; padding: 9pt; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .dp-print-shell .dp-judgment > .dp-note + .dp-note { margin-top: 7pt; }
+  .dp-print-shell .dp-ai-review { break-inside: auto; }
+  .dp-print-shell .dp-ai-review h4 { break-after: avoid; }
+  .dp-print-shell .dp-ai-review li { break-inside: avoid; }
+}
