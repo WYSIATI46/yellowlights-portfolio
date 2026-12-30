@@ -149,14 +149,14 @@ export const actions=Object.freeze({
   'second-opinion.perspectives': {
     maxTokens:2000,
     validate:d=>keys(d,['stance','lenses'])&&text(d.stance,4000)&&texts(d.lenses,2,4,100)&&d.lenses.every(x=>LENSES.includes(x)),
-    system:prompt('Simulate the requested decision-making lenses, not actual experts. Return exactly one critique for each requested lens, with its exact name, strongest objection, specific pivot question, and evidence that could falsify the critique. Be rigorous and constructive. Do not merely agree with the user.'),
+    system:prompt('Simulate the requested analytical lenses, not actual experts or independent witnesses. Return exactly one distinct critique for each exact requested lens name. Ground each objection in the user’s stated decision and assumptions, present it as a plausible concern rather than an established fact, and steelman alternatives rather than manufacturing disagreement. The pivot question should identify a consequential evidence gap or trade-off; falsification describes what evidence could weaken the objection, not evidence that has already been found. Use at most 55 words for each objection and 25 words each for the question and falsification condition. Be constructive, avoid personal judgments and never imply that the AI has verified evidence.'),
     schema:obj({perspectives:arr(lensSchema)}),
     output:(r,d)=>keys(r,['perspectives'])&&Array.isArray(r.perspectives)&&r.perspectives.length===d.lenses.length&&r.perspectives.every(x=>perspective(x)&&d.lenses.includes(x.lens))&&allLenses(r.perspectives),
   },
   'second-opinion.synthesis': {
     maxTokens:1000,
     validate:d=>keys(d,['stance','perspectives'])&&text(d.stance,4000)&&Array.isArray(d.perspectives)&&d.perspectives.length>=2&&d.perspectives.length<=4&&d.perspectives.every(x=>perspective(x,true))&&allLenses(d.perspectives),
-    system:prompt('Evaluate the original stance against the critiques and user responses. Identify what was addressed versus deflected or left unresolved. Return a possible refined stance, preserving uncertainty and user agency, plus two or three outstanding vulnerabilities. Do not claim unverified facts.'),
+    system:prompt('Evaluate the original stance against the critiques and user reflections. Treat blank responses and expressions of uncertainty as unresolved, not as agreement or evidence. Do not assume any objection is true or that the user adopted a revision. Return a possible conditional refinement as a suggestion, not the user’s decision; preserve the option to retain, revise, or defer the original stance. Provide two or three specific outstanding vulnerabilities or evidence checks. Distinguish reported evidence from verified evidence without inventing facts, probabilities or sources. Be concise, constructive and impartial.'),
     schema:obj({refinedStance:str,vulnerabilities:arr(str)}),
     output:r=>keys(r,['refinedStance','vulnerabilities'])&&text(r.refinedStance,2000)&&texts(r.vulnerabilities,2,3,500),
   },

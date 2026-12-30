@@ -1,12 +1,15 @@
-import { callAI } from '../aiClient';
-type Perspective = {lens:string; objection:string; question:string; falsification:string};
-export async function generatePerspectives(stance: string, lenses: string[]): Promise<Perspective[]> {
-  const result=await callAI<{perspectives:Perspective[]}>('second-opinion.perspectives',{stance,lenses});
-  if (!Array.isArray(result.perspectives)||result.perspectives.length!==lenses.length||!result.perspectives.every(p=>lenses.includes(p.lens)&&[p.objection,p.question,p.falsification].every(x=>typeof x==='string'&&x.trim()))) throw new Error('Incomplete perspectives');
-  return result.perspectives;
+import { callAI } from '../aiClient.ts';
+import { validatePerspectives, validateSynthesis, synthesisPayload } from '../opinionModel.mjs';
+export type Perspective = {lens:string; objection:string; question:string; falsification:string};
+export type Synthesis = {refinedStance:string;vulnerabilities:string[]};
+export async function generatePerspectives(stance: string, lenses: string[], fetcher?: typeof fetch): Promise<Perspective[]> {
+  const result=await callAI<unknown>('second-opinion.perspectives',{stance:stance.trim(),lenses},fetcher);
+  const checked=validatePerspectives(result,lenses);
+  if(!checked) throw new Error('AI returned incomplete perspectives. Retry or use self-guided questions.');
+  return checked;
 }
-export async function generateSynthesis(stance: string, perspectives: (Perspective&{userResponse:string})[]) {
-  const result=await callAI<{refinedStance:string;vulnerabilities:string[]}>('second-opinion.synthesis',{stance,perspectives:perspectives.map(({lens,objection,question,falsification,userResponse})=>({lens,objection,question,falsification,userResponse}))});
-  if (typeof result.refinedStance!=='string'||!Array.isArray(result.vulnerabilities)||!result.vulnerabilities.every(v=>typeof v==='string')) throw new Error('Incomplete decision memo');
+export async function generateSynthesis(stance: string, perspectives: Perspective[], reflections: Record<string,string>, fetcher?: typeof fetch): Promise<Synthesis> {
+  const result=await callAI<Synthesis>('second-opinion.synthesis',synthesisPayload(stance,perspectives,reflections),fetcher);
+  if(!validateSynthesis(result)) throw new Error('AI returned an incomplete review. Retry or continue with your own decision record.');
   return result;
 }

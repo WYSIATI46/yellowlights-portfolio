@@ -1,414 +1,212 @@
-import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { generatePerspectives, generateSynthesis } from './lib/ai';
-import { ArrowRight, Check, ChevronRight, Loader2, RefreshCw, ShieldAlert, Mic } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ChevronLeft, CheckCircle2, Circle, CircleDot, Info, Loader2, Printer, Lightbulb, RefreshCw } from 'lucide-react';
+import { generatePerspectives, generateSynthesis, type Perspective, type Synthesis } from './lib/ai';
+import { LENSES, EXAMPLE_STANCE, EXAMPLE_LENSES, canonicalLenses, contextKey, validStance, validLenses, practicePerspectives, memoKey } from './opinionModel.mjs';
 
-const LENSES = [
-  { id: 'devil', name: "The Devil's Advocate", desc: "Strongest possible opposing argument" },
-  { id: 'scientist', name: "The Skeptical Scientist", desc: "Demands evidence, questions base rates" },
-  { id: 'outsider', name: "The Affected Outsider", desc: "Impacted by decision, no stake in you being right" },
-  { id: 'strategist', name: "The Long-View Strategist", desc: "What does this look like in 5/20 years?" },
-  { id: 'contrarian', name: "The Contrarian Expert", desc: "Deep domain knowledge who disagrees" },
-  { id: 'ethical', name: "The Ethical Auditor", desc: "Examines values alignment and unintended consequences" },
-  { id: 'first_principles', name: "The First-Principles Thinker", desc: "Breaks down to basic components" }
-];
+const STAGES = ['State your position','Choose perspectives','Consider challenges','Decision record'];
+type Origin = 'AI-generated' | 'Fictional example' | 'Self-guided';
+type Analysis = {key:string;origin:Origin;items:Perspective[]};
+const positions = ['Retain my position','Revise my position','Defer pending evidence'];
+const primary='so-button so-primary', secondary='so-button so-secondary';
 
-export default function App() {
-  const [step, setStep] = useState(0);
-  const [stance, setStance] = useState('');
-  const [selectedLenses, setSelectedLenses] = useState<string[]>([]);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [aiError,setAiError] = useState('');
-  
-  const [perspectives, setPerspectives] = useState<any[]>([]);
-  const [userResponses, setUserResponses] = useState<Record<string, string>>({});
-  
-  const [synthesis, setSynthesis] = useState<any>(null);
-
-  const [isListening, setIsListening] = useState(false);
-  const recognitionRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = false;
-        
-        recognition.onresult = (event: any) => {
-          let finalTranscript = '';
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            if (event.results[i].isFinal) {
-              finalTranscript += event.results[i][0].transcript;
-            }
-          }
-          if (finalTranscript) {
-            setStance(prev => {
-              const space = prev.length > 0 && !prev.endsWith(' ') ? ' ' : '';
-              return prev + space + finalTranscript;
-            });
-          }
-        };
-
-        recognition.onerror = (event: any) => {
-          console.error("Speech recognition error", event.error);
-          setIsListening(false);
-        };
-
-        recognition.onend = () => {
-          setIsListening(false);
-        };
-
-        recognitionRef.current = recognition;
-      }
-    }
-  }, []);
-
-  const toggleListening = () => {
-    if (!recognitionRef.current) {
-      alert("Speech recognition is not supported in this browser.");
-      return;
-    }
-    if (isListening) {
-      recognitionRef.current.stop();
-    } else {
-      recognitionRef.current.start();
-      setIsListening(true);
-    }
-  };
-
-  const wordCount = stance.trim().split(/\s+/).filter(w => w.length > 0).length;
-
-  const handleLensToggle = (id: string) => {
-    setSelectedLenses(prev => 
-      prev.includes(id) 
-        ? prev.filter(l => l !== id)
-        : prev.length < 4 ? [...prev, id] : prev
-    );
-  };
-
-  const handleGeneratePerspectives = async () => {
-    if (isGenerating) return;
-    setAiError('');
-    setIsGenerating(true);
-    try {
-      const lensNames = selectedLenses.map(id => LENSES.find(l => l.id === id)?.name || id);
-      const results = await generatePerspectives(stance, lensNames);
-      setPerspectives(results);
-      setStep(3);
-    } catch (error) {
-      setAiError(error instanceof Error ? error.message : 'AI perspectives unavailable. Your stance is preserved.');
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  const handleGenerateSynthesis = async () => {
-    if (isGenerating) return;
-    setAiError('');
-    setIsGenerating(true);
-    try {
-      const payload = perspectives.map(p => ({
-        ...p,
-        userResponse: userResponses[p.lens] || "No response provided."
-      }));
-      const result = await generateSynthesis(stance, payload);
-      setSynthesis(result);
-      setStep(4);
-    } catch (error) {
-      setAiError(error instanceof Error ? error.message : 'AI synthesis unavailable. Your work is preserved.');
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen py-12 px-4 sm:px-6 lg:px-8">      <div className="max-w-4xl mx-auto">
-        
-        <header className="mb-16 text-center">
-          <h1 className="font-display text-5xl md:text-6xl tracking-tight mb-4">Second Opinion</h1>
-          <p className="font-accent text-lg uppercase tracking-widest opacity-70">Decision Simulator</p>
-        </header>
-
-        <AnimatePresence mode="wait">
-          {step === 0 && (
-            <motion.div 
-              key="step0"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-8"
-            >
-              <div className="bg-bg-warm border-2 border-text-ink p-8 shadow-[8px_8px_0px_0px_#1a1a1a]">
-                <h2 className="font-display text-4xl mb-6">Welcome to Second Opinion Simulator</h2>
-                
-                <div className="space-y-6 font-sans text-lg opacity-90">
-                  <p>
-                    <strong className="font-semibold">What is this?</strong> A structured perspective-taking tool that generates rigorous, personalized "second opinions" on any decision or belief. It simulates how a variety of expert perspectives, adversarial critics, and stakeholder viewpoints would assess your reasoning.
-                  </p>
-                  <p>
-                    <strong className="font-semibold">How it works:</strong> Click <strong>Start Simulation</strong> to state your current best thinking on a decision or plan. You'll select 2–4 analytical "lenses" to apply. The app will generate specific objections and pivot questions for each lens. You can then respond to these challenges.
-                  </p>
-                  <p>
-                    <strong className="font-semibold">The Goal:</strong> Confirmation bias causes us to seek confirming evidence and avoid opposing views. By explicitly generating reasons why a belief might be wrong, you can significantly reduce overconfidence and build a more robust, battle-tested decision.
-                  </p>
-                </div>
-                
-                <div className="flex justify-end mt-8">
-                  <button 
-                    onClick={() => setStep(1)}
-                    className="flex items-center gap-2 border-2 border-text-ink px-6 py-3 font-accent uppercase tracking-widest hover:bg-text-ink hover:text-bg-warm transition-colors"
-                  >
-                    Start Simulation <ArrowRight size={18} />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {step === 1 && (
-            <motion.div 
-              key="step1"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-8"
-            >
-              <div className="bg-bg-warm border-2 border-text-ink p-8 shadow-[8px_8px_0px_0px_#1a1a1a]">
-                <h2 className="font-display text-3xl mb-2">The Confessional</h2>
-                <p className="font-sans text-lg opacity-80 mb-6">State your current best thinking on a decision, belief, or plan. Be as specific as possible.</p>
-                
-                <div className="relative">
-                  <textarea 
-                    value={stance}
-                    onChange={(e) => setStance(e.target.value)}
-                    placeholder="I believe we should pivot our product strategy to focus entirely on enterprise clients because..."
-                    className="w-full h-64 bg-transparent border-2 border-text-ink/20 p-4 pb-16 font-sans text-lg focus:outline-none focus:border-text-ink resize-none"
-                  />
-                  <button
-                    onClick={toggleListening}
-                    title={isListening ? "Stop listening" : "Start voice input"}
-                    className={`absolute bottom-4 right-4 p-3 rounded-full border-2 transition-all duration-200 flex items-center justify-center ${
-                      isListening 
-                        ? 'bg-red-500 border-red-500 text-white animate-pulse shadow-[4px_4px_0px_0px_#1a1a1a]' 
-                        : 'bg-bg-warm border-text-ink text-text-ink hover:bg-text-ink hover:text-bg-warm shadow-[4px_4px_0px_0px_#1a1a1a]'
-                    }`}
-                  >
-                    <Mic size={20} />
-                  </button>
-                </div>
-                
-                <div className="flex justify-between items-center mt-4">
-                  <span className={`font-accent text-sm ${wordCount < 50 ? 'text-red-600' : 'text-text-ink/60'}`}>
-                    {wordCount} words (Aim for at least 50)
-                  </span>
-                  
-                  <button 
-                    onClick={() => setStep(2)}
-                    disabled={wordCount < 10}
-                    className="flex items-center gap-2 border-2 border-text-ink px-6 py-3 font-accent uppercase tracking-widest hover:bg-text-ink hover:text-bg-warm transition-colors disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-ink"
-                  >
-                    Proceed <ArrowRight size={18} />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {step === 2 && (
-            <motion.div 
-              key="step2"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-8"
-            >
-              <div className="text-center mb-12">
-                <h2 className="font-display text-4xl mb-4">Assemble Your Board</h2>
-                <p className="font-sans text-lg opacity-80 max-w-2xl mx-auto">Select 2 to 4 lenses to scrutinize your stance. Choose perspectives that make you the most uncomfortable.</p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {LENSES.map((lens) => {
-                  const isSelected = selectedLenses.includes(lens.id);
-                  const isDisabled = !isSelected && selectedLenses.length >= 4;
-                  
-                  return (
-                    <button
-                      key={lens.id}
-                      onClick={() => handleLensToggle(lens.id)}
-                      disabled={isDisabled}
-                      className={`text-left p-6 border-2 transition-all duration-200 ${
-                        isSelected 
-                          ? 'border-text-ink bg-text-ink text-bg-warm shadow-[4px_4px_0px_0px_#e5e5e1]' 
-                          : 'border-text-ink/20 hover:border-text-ink bg-bg-warm disabled:opacity-40 disabled:hover:border-text-ink/20'
-                      }`}
-                    >
-                      <div className="flex justify-between items-start mb-2">
-                        <h3 className="font-display text-xl">{lens.name}</h3>
-                        {isSelected && <Check size={20} />}
-                      </div>
-                      <p className={`font-sans text-sm ${isSelected ? 'opacity-90' : 'opacity-70'}`}>{lens.desc}</p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="text-sm opacity-70 mt-8">Simulating perspectives sends your stance to our AI provider. Avoid confidential or identifying information.</p>
-              {aiError && <p role="alert" className="text-sm text-red-700 mt-3">{aiError}</p>}
-              <div className="flex justify-between items-center mt-12 border-t-2 border-text-ink/10 pt-8">
-                <button 
-                  onClick={() => setStep(1)}
-                  className="font-accent uppercase tracking-widest text-sm opacity-60 hover:opacity-100 transition-opacity"
-                >
-                  Back to Confessional
-                </button>
-                
-                <button 
-                  onClick={handleGeneratePerspectives}
-                  disabled={selectedLenses.length < 2 || isGenerating}
-                  className="flex items-center gap-2 border-2 border-text-ink px-8 py-4 font-accent uppercase tracking-widest bg-text-ink text-bg-warm hover:bg-transparent hover:text-text-ink transition-colors disabled:opacity-50"
-                >
-                  {isGenerating ? (
-                    <><Loader2 size={18} className="animate-spin" /> Simulating...</>
-                  ) : (
-                    <><RefreshCw size={18} /> Enter The Crucible</>
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {step === 3 && (
-            <motion.div 
-              key="step3"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-12"
-            >
-              <div className="text-center mb-12">
-                <h2 className="font-display text-4xl mb-4">The Crucible</h2>
-                <p className="font-sans text-lg opacity-80 max-w-2xl mx-auto">Your board has reviewed your stance. Address their challenges below.</p>
-              </div>
-
-              <div className="space-y-16">
-                {perspectives.map((p, index) => (
-                  <motion.div 
-                    key={index}
-                    initial={{ opacity: 0, y: 50 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.3, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                    className="bg-bg-warm border-2 border-text-ink shadow-[8px_8px_0px_0px_#1a1a1a] overflow-hidden"
-                  >
-                    <div className="bg-text-ink text-bg-warm p-4 border-b-2 border-text-ink flex items-center justify-between">
-                      <h3 className="font-display text-2xl">{p.lens}</h3>
-                      <ShieldAlert size={24} className="opacity-50" />
-                    </div>
-                    
-                    <div className="p-6 md:p-8 space-y-8">
-                      <div>
-                        <h4 className="font-accent uppercase tracking-widest text-xs opacity-50 mb-2">The Objection</h4>
-                        <p className="font-sans text-lg leading-relaxed">{p.objection}</p>
-                      </div>
-                      
-                      <div className="bg-accent-gray/30 p-6 border-l-4 border-text-ink">
-                        <h4 className="font-accent uppercase tracking-widest text-xs opacity-50 mb-2">The Pivot Question</h4>
-                        <p className="font-display text-2xl leading-tight">{p.question}</p>
-                      </div>
-                      
-                      <div>
-                        <h4 className="font-accent uppercase tracking-widest text-xs opacity-50 mb-2">Falsification Condition</h4>
-                        <p className="font-sans text-sm italic opacity-80">{p.falsification}</p>
-                      </div>
-                    </div>
-
-                    <div className="bg-accent-gray/10 p-6 md:p-8 border-t-2 border-text-ink/10">
-                      <label className="block font-accent uppercase tracking-widest text-xs opacity-70 mb-3">Your Rebuttal (Optional)</label>
-                      <textarea 
-                        value={userResponses[p.lens] || ''}
-                        onChange={(e) => setUserResponses(prev => ({ ...prev, [p.lens]: e.target.value }))}
-                        placeholder="Address the pivot question directly..."
-                        className="w-full h-32 bg-transparent border-2 border-text-ink/20 p-4 font-sans focus:outline-none focus:border-text-ink resize-none transition-colors"
-                      />
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-
-              <p className="text-sm opacity-70 mt-8">Generating the memo sends your stance, critiques, and rebuttals to our AI provider.</p>
-              {aiError && <p role="alert" className="text-sm text-red-700 mt-3">{aiError}</p>}
-              <div className="flex justify-center mt-16 pt-8 border-t-2 border-text-ink/10">
-                <button 
-                  onClick={handleGenerateSynthesis}
-                  disabled={isGenerating}
-                  className="flex items-center gap-2 border-2 border-text-ink px-10 py-5 font-accent text-lg uppercase tracking-widest bg-text-ink text-bg-warm hover:bg-transparent hover:text-text-ink transition-colors disabled:opacity-50"
-                >
-                  {isGenerating ? (
-                    <><Loader2 size={20} className="animate-spin" /> Synthesizing...</>
-                  ) : (
-                    <>Generate Decision Memo <ChevronRight size={20} /></>
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {step === 4 && synthesis && (
-            <motion.div 
-              key="step4"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-bg-warm border-4 border-text-ink p-8 md:p-12 shadow-[16px_16px_0px_0px_#1a1a1a]"
-            >
-              <div className="border-b-4 border-text-ink pb-8 mb-8 text-center">
-                <h2 className="font-accent uppercase tracking-widest text-sm opacity-60 mb-4">Official Record</h2>
-                <h1 className="font-display text-5xl md:text-6xl">Decision Memo</h1>
-              </div>
-
-              <div className="space-y-12">
-                <section>
-                  <h3 className="font-accent uppercase tracking-widest text-sm opacity-50 mb-4 border-b-2 border-text-ink/10 pb-2">Refined Stance</h3>
-                  <p className="font-display text-2xl md:text-3xl leading-relaxed text-balance">
-                    {synthesis.refinedStance}
-                  </p>
-                </section>
-
-                <section>
-                  <h3 className="font-accent uppercase tracking-widest text-sm opacity-50 mb-4 border-b-2 border-text-ink/10 pb-2">Outstanding Vulnerabilities</h3>
-                  <ul className="space-y-4">
-                    {synthesis.vulnerabilities.map((vuln: string, i: number) => (
-                      <li key={i} className="flex gap-4 items-start">
-                        <span className="font-display text-2xl opacity-30 mt-1">0{i+1}</span>
-                        <p className="font-sans text-lg leading-relaxed">{vuln}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-
-              <div className="mt-16 pt-8 border-t-4 border-text-ink flex justify-center">
-                <button 
-                  onClick={() => {
-                    setStep(0);
-                    setStance('');
-                    setSelectedLenses([]);
-                    setPerspectives([]);
-                    setUserResponses({});
-                    setSynthesis(null);
-                  }}
-                  className="font-accent uppercase tracking-widest text-sm opacity-60 hover:opacity-100 transition-opacity flex items-center gap-2"
-                >
-                  <RefreshCw size={16} /> Start New Session
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        
-      </div>
-    </div>
-  );
+function Note({label,children}:{label:string;children:ReactNode}) {
+ return <div className="so-note"><span>{label}</span><p>{children||'Not recorded'}</p></div>;
 }
-
+function Previous({onClick,disabled=false}:{onClick:()=>void;disabled?:boolean}) {
+ return <button className={secondary} onClick={onClick} disabled={disabled}><ChevronLeft size={17}/> Previous</button>;
+}
+function Next({children,onClick,disabled=false}:{children:ReactNode;onClick:()=>void;disabled?:boolean}) {
+ return <button className={primary} onClick={onClick} disabled={disabled}>{children}<ArrowRight size={17}/></button>;
+}
+export default function App() {
+ const [step,setStep]=useState(0), [demo,setDemo]=useState(false);
+ const [stance,setStance]=useState(''), [lenses,setLenses]=useState<string[]>([]);
+ const [analysis,setAnalysis]=useState<Analysis|null>(null);
+ const [reflections,setReflections]=useState<Record<string,string>>({});
+ const [lensIndex,setLensIndex]=useState(0);
+ const [suggestion,setSuggestion]=useState<{key:string;value:Synthesis}|null>(null);
+ const [position,setPosition]=useState(''), [decision,setDecision]=useState(''), [evidence,setEvidence]=useState('');
+ const [busy,setBusy]=useState(false), [error,setError]=useState('');
+ const [started,setStarted]=useState(false), [reachedRecord,setReachedRecord]=useState(false), [recordDirty,setRecordDirty]=useState(false);
+ const [wide,setWide]=useState(()=>window.matchMedia('(min-width: 961px)').matches);
+ useEffect(()=>{const q=window.matchMedia('(min-width: 961px)');const change=()=>setWide(q.matches);q.addEventListener('change',change);return()=>q.removeEventListener('change',change);},[]);
+ const lock=useRef(false), heading=useRef<HTMLHeadingElement>(null);
+ // Browser speech recognition is optional; never show an unsupported control.
+ const speech=useRef<any>(null), listeningRef=useRef(false);
+ const [canSpeak,setCanSpeak]=useState(false), [listening,setListening]=useState(false), [speechError,setSpeechError]=useState('');
+ const key=contextKey(stance,lenses,demo);
+ const current=analysis?.key===key?analysis:null;
+ const active=current?.items[lensIndex];
+ const reviewKey=current?memoKey(stance,current.items,reflections):'';
+ const review=suggestion?.key===reviewKey?suggestion.value:null;
+ const reflected=current?.items.filter(p=>(reflections[p.lens]||'').trim()).length||0;
+ const words=stance.trim().split(/\s+/).filter(Boolean).length;
+ const hasRecord=!!(position&&decision.trim()&&!recordDirty);
+ const nav=useRef({step:0,canChoose:false,canChallenge:false,canRecord:false});
+ nav.current={step,canChoose:validStance(stance),canChallenge:!!current,canRecord:!!current&&reachedRecord};
+ function navigate(n:number){window.history.pushState({...window.history.state,soStage:n},'');setStep(n);if(n===4)setReachedRecord(true);}
+ useEffect(()=>{
+  window.history.replaceState({...window.history.state,soStage:0},'');
+  const onPop=(event:PopStateEvent)=>{
+   const requested=event.state?.soStage;
+   if(!Number.isInteger(requested)||requested<0||requested>4)return;
+   const state=nav.current;
+   if(lock.current){window.history.pushState({...window.history.state,soStage:state.step},'');return;}
+   const max=state.canRecord?4:state.canChallenge?3:state.canChoose?2:1;
+   const n=Math.min(requested,max);
+   stopSpeech();setError('');setStep(n);
+   if(n!==requested)window.history.replaceState({...window.history.state,soStage:n},'');
+  };
+  window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop);
+ },[]);
+ useEffect(()=>{
+  const recognitionType=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
+  if(!recognitionType)return;
+  const r=new recognitionType();
+  r.continuous=true;r.interimResults=false;
+  r.onresult=(event:any)=>{
+   if(!listeningRef.current)return;
+   const transcript=Array.from({length:event.results.length-event.resultIndex},(_,i)=>event.results[event.resultIndex+i]).filter((x:any)=>x.isFinal).map((x:any)=>x[0].transcript).join(' ');
+   if(transcript){setStance(previous=>(previous+' '+transcript).trim().slice(0,1800));setDemo(false);}
+  };
+  r.onerror=()=>{listeningRef.current=false;setListening(false);setSpeechError('Voice input could not start or continue. You can type your position instead.');};
+  r.onend=()=>{listeningRef.current=false;setListening(false);};
+  speech.current=r;setCanSpeak(true);
+  return()=>{listeningRef.current=false;r.onresult=null;r.onend=null;r.onerror=null;try{r.abort()}catch{} speech.current=null;};
+ },[]);
+ function stopSpeech(){if(listeningRef.current){listeningRef.current=false;setListening(false);try{speech.current?.abort()}catch{}}}
+ function toggleSpeech(){setSpeechError('');if(listeningRef.current){stopSpeech();return;}try{listeningRef.current=true;speech.current?.start();setListening(true);}catch{listeningRef.current=false;setListening(false);setSpeechError('Voice input is unavailable. Please type your position instead.');}}
+ function go(n:number){if(lock.current||busy)return;stopSpeech();setError('');navigate(n);}
+ useEffect(()=>{heading.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});},[step,lensIndex]);
+ function clearRecord(){setRecordDirty(false);setPosition('');setDecision('');setEvidence('');setSuggestion(null);}
+ function start(example:boolean){
+  setStarted(true);setReachedRecord(false);setDemo(example);setStance(example?EXAMPLE_STANCE:'');setLenses(example?[...EXAMPLE_LENSES]:[]);setAnalysis(null);setReflections({});setLensIndex(0);clearRecord();go(1);
+ }
+ function toggleLens(name:string){
+  if(lock.current)return;
+  setLenses(prev=>prev.includes(name)?prev.filter(x=>x!==name):prev.length===4?prev:canonicalLenses([...prev,name]));
+  setError('');
+ }
+ function adopt(items:Perspective[],origin:Origin){
+  setAnalysis({key,items,origin});setReflections({});clearRecord();setReachedRecord(false);setLensIndex(0);navigate(3);
+ }
+ async function generate(origin:Origin){
+  if(lock.current||!validStance(stance)||!validLenses(lenses))return;
+  if(current&&current.origin===origin){go(3);return;}
+  setError('');
+  if(origin!=='AI-generated'){adopt(practicePerspectives(lenses,origin==='Fictional example'),origin);return;}
+  lock.current=true;setBusy(true);
+  try{adopt(await generatePerspectives(stance,lenses),origin);}
+  catch(e){setError(e instanceof Error?e.message:'AI perspectives are unavailable. Your position is preserved.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ async function getReview(){
+  if(lock.current||!current||current.origin==='Fictional example'||review)return;
+  setError('');lock.current=true;setBusy(true);
+  try{const value=await generateSynthesis(stance,current.items,reflections);setSuggestion({key:reviewKey,value});}
+  catch(e){setError(e instanceof Error?e.message:'AI review is unavailable. Your decision record is preserved.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ function updateReflection(lens:string,value:string){if((reflections[lens]||'')!==value&&(position||decision.trim()))setRecordDirty(true);setReflections(prev=>({...prev,[lens]:value}));setSuggestion(null);}
+ function reset(){if(lock.current)return;if(!window.confirm('Start a new session? Your current entries will be cleared.'))return;stopSpeech();setStarted(false);setReachedRecord(false);setDemo(false);setStance('');setLenses([]);setAnalysis(null);setReflections({});clearRecord();setLensIndex(0);go(0);}
+ const progress=step>0&&<div className="so-progress"><progress max={4} value={step} aria-label="Simulation progress"/><span>Step {step} of 4</span></div>;
+ const demoBanner=demo&&<div className="so-demo"><Lightbulb size={16}/> Fictional practice scenario · No AI requests are made.</div>;
+ return <div className="so-app">
+  <header className="so-header">
+   <a className="so-gallery" href="/#interactive-artifacts" onClick={e=>{if(busy||(started&&!window.confirm('Leave this session? Unprinted entries will be lost.')))e.preventDefault();}}><ChevronLeft size={16}/> Interactive artifacts</a>
+   <h1>Second Opinion Simulator</h1><div className="so-header-line"/>
+   <p>Challenge your thinking before you commit.</p>
+  </header>
+  {step===0?<main className="so-single so-card">
+    <h2 ref={heading} tabIndex={-1}>What if you’re wrong?</h2>
+    <p className="so-intro">A structured way to stress-test a decision, belief, or plan through contrasting perspectives before deciding what to do.</p>
+    <div className="so-intro-grid">
+     <div><strong>State your position</strong><p>Capture what you think and why before hearing alternatives.</p></div>
+     <div><strong>Challenge your reasoning</strong><p>Review objections, questions, and evidence that could weaken each objection.</p></div>
+     <div><strong>Reconsider and record</strong><p>Retain, revise, or defer your position. The decision remains yours.</p></div>
+    </div>
+    <div className="so-callout"><Info size={19}/><div>Simulated perspectives are reasoning prompts, not independently researched advice or actual experts. Use them to identify evidence worth investigating.</div></div>
+    <div className="so-actions">{started?<><Next onClick={()=>go(1)}>Resume simulation</Next><button className={secondary} onClick={reset}>Start a new session</button></>:<><Next onClick={()=>start(false)}>Start simulation</Next><button className={secondary} onClick={()=>start(true)}><Lightbulb size={18}/> Try fictional example</button></>}</div>
+  </main>:<div className="so-layout">
+   <aside className="so-sidebar">
+    <section className="so-side-card so-journey-card"><h3>Your journey</h3><ol className="so-journey">{STAGES.map((label,i)=><li key={label}><button className={step===i+1?'current':''} aria-current={step===i+1?'step':undefined} disabled={busy||i+1===step||(i+1>step&&!(i+1===2&&validStance(stance))&&!(current&&i+1===3)&&!(current&&i+1===4&&reachedRecord))} onClick={()=>go(i+1)}>{step===i+1?<CircleDot size={17}/>:step>i+1?<CheckCircle2 size={17}/>:<Circle size={17}/>} {label}</button></li>)}</ol></section>
+    <section className="so-side-card so-context"><details open={wide}><summary>Session context</summary>
+     <Note label="Original position">{stance.trim()||'Not yet recorded'}</Note>
+     {lenses.length>0&&<Note label="Selected perspectives">{canonicalLenses(lenses).map(n=>LENSES.find(l=>l.name===n)?.short).join(' · ')}</Note>}
+     {current&&<Note label="Reflections recorded">{reflected} of {current.items.length}</Note>}
+     {position&&current&&<Note label="Your current judgment">{position}</Note>}
+    </details></section>
+   </aside>
+   <main className="so-card so-main" aria-busy={busy}>
+    {progress}{demoBanner}
+    {step===1&&<>
+      <h2 ref={heading} tabIndex={-1}>State your position</h2>
+      <p className="so-description">Describe what you currently believe or intend to do, why, and what evidence or assumptions support it. Be specific about the decision and what is at stake.</p>
+      <label className="so-label" htmlFor="stance">Your original position</label>
+      <textarea id="stance" rows={7} maxLength={1800} value={stance} onChange={e=>{setStance(e.target.value);if(demo&&e.target.value!==EXAMPLE_STANCE)setDemo(false);}} placeholder="I think our team should… because… My main assumptions are…" aria-describedby="stance-hint"/>
+      <div className="so-field-meta"><span id="stance-hint">{words} words · at least 10 required; 50+ recommended.</span><span>{stance.length}/1800</span></div>
+      {canSpeak&&<div className="so-actions"><button className={secondary} onClick={toggleSpeech} aria-pressed={listening}>{listening?'Stop voice input':'Use voice input'}</button><span className="so-hint">Browser voice input may use a speech service.</span></div>}
+      {speechError&&<p className="so-error" role="alert">{speechError}</p>}
+      {!demo&&<p className="so-hint">Avoid confidential or identifying details if you plan to request AI perspectives.</p>}
+      {analysis&&!current&&<div className="so-callout"><Info size={18}/><div>Your position or lens selection changed. Your earlier review is retained if you revert; generating a new review will replace its challenges, reflections and decision record.</div></div>}
+      <footer className="so-footer"><button className={secondary} onClick={()=>go(0)}><ChevronLeft size={17}/> Introduction</button><Next disabled={!validStance(stance)} onClick={()=>go(2)}>Choose perspectives</Next></footer>
+    </>}
+    {step===2&&<>
+      <h2 ref={heading} tabIndex={-1}>Choose perspectives</h2>
+      <p className="so-description">Select 2–4 lenses that bring different kinds of scrutiny to your position. Choose at least one that may challenge your strongest assumption.</p>
+      <p className="so-selection" role="status">{lenses.length} of 4 selected {lenses.length<2?'· choose at least 2':''}</p>
+      <fieldset className="so-lens-grid" disabled={busy}><legend className="so-sr-only">Analytical perspectives</legend>
+      {LENSES.map(l=><label key={l.name} className={'so-lens '+(lenses.includes(l.name)?'selected':'')+(lenses.length===4&&!lenses.includes(l.name)?' limited':'')}><input type="checkbox" checked={lenses.includes(l.name)} disabled={lenses.length===4&&!lenses.includes(l.name)} onChange={()=>toggleLens(l.name)}/><span><strong>{l.short}</strong><span>{l.desc}</span></span></label>)}</fieldset>
+      {analysis&&!current&&<div className="so-callout"><Info size={18}/><div>Generating a new review will replace the earlier challenges, reflections and decision record because your inputs changed.</div></div>}
+      {!demo&&<p className="so-hint">AI generation sends your original position and selected lenses to the AI provider. Self-guided questions do not require an AI request.</p>}
+      {error&&<div className="so-error-box" role="alert">{error}</div>}
+      <footer className="so-footer"><Previous onClick={()=>go(1)} disabled={busy}/><div className="so-action-group">
+       {current?<Next onClick={()=>go(3)}>Resume challenges</Next>:demo?<Next disabled={!validLenses(lenses)} onClick={()=>generate('Fictional example')}>Explore example challenges</Next>:<>
+        <button className={secondary} disabled={busy||!validLenses(lenses)} onClick={()=>generate('Self-guided')}>Use self-guided questions</button>
+        <button className={primary} disabled={busy||!validLenses(lenses)} onClick={()=>generate('AI-generated')}>{busy?<><Loader2 className="so-spin" size={17}/> Generating…</>:<>Generate AI perspectives <ArrowRight size={17}/></>}</button>
+       </>}
+      </div></footer>
+    </>}
+    {step===3&&current&&active&&<>
+      <h2 ref={heading} tabIndex={-1}>Consider the challenges</h2>
+      <p className="so-description">Reflect on each concern. You can respond, acknowledge uncertainty, or leave a question unresolved. The aim is not to win an argument.</p>
+      <div className="so-lens-nav" aria-label="Choose a perspective">{current.items.map((p,i)=><button key={p.lens} disabled={busy} className={'so-lens-tab '+(i===lensIndex?'active':'')} aria-pressed={i===lensIndex} onClick={()=>setLensIndex(i)}>{(reflections[p.lens]||'').trim()?<CheckCircle2 size={15}/>:<Circle size={15}/>} {LENSES.find(l=>l.name===p.lens)?.short}</button>)}</div>
+      <article className="so-challenge">
+       <div className="so-challenge-top"><span>{current.origin} · {lensIndex+1} of {current.items.length}</span><h3>{active.lens}</h3></div>
+       <div className="so-challenge-body">
+        <Note label={current.origin==='Self-guided'?'Consider this concern':'Potential objection'}>{active.objection}</Note>
+        <div className="so-pivot"><span>Question to consider</span><p>{active.question}</p></div>
+        <Note label="What could weaken this objection?">{active.falsification}</Note>
+        <label className="so-label" htmlFor="reflection">Your reflection <span className="so-optional">(optional)</span></label>
+        <textarea id="reflection" rows={4} maxLength={600} value={reflections[active.lens]||''} onChange={e=>updateReflection(active.lens,e.target.value)} placeholder="What is valid in this concern? What evidence would resolve it? How might your position change?"/>
+        <div className="so-field-meta"><span>Unanswered concerns remain unresolved.</span><span>{(reflections[active.lens]||'').length}/600</span></div>
+       </div>
+      </article>
+      <footer className="so-footer"><Previous onClick={()=>lensIndex>0?setLensIndex(lensIndex-1):go(2)}/><Next onClick={()=>lensIndex+1<current.items.length?setLensIndex(lensIndex+1):go(4)}>{lensIndex+1<current.items.length?'Next perspective':'Reconsider your position'}</Next></footer>
+    </>}
+    {step===4&&current&&<>
+      <h2 ref={heading} tabIndex={-1}>Decision record</h2>
+      <p className="so-description">Your original position has been challenged by {current.items.length} perspectives; {reflected} have a written reflection. Would you retain, revise or defer it? An unresolved question is a valid outcome.</p>
+      <div className="so-record-section"><h3>Review your original thinking</h3><Note label="Original position">{stance}</Note>
+       <details className="so-disclosure"><summary>Review all challenges and your reflections</summary>{current.items.map(p=><div key={p.lens} className="so-review-item"><strong>{p.lens}</strong><Note label="Concern">{p.objection}</Note><Note label="Question">{p.question}</Note><Note label="What could weaken it">{p.falsification}</Note><Note label="Your reflection">{reflections[p.lens]?.trim()||'Not recorded; unresolved'}</Note></div>)}</details>
+      </div>
+      <section className={"so-record-section so-ai-review"+(!review&&current.origin!=='Fictional example'?' so-no-review':'')}>
+       <h3>{current.origin==='Fictional example'?'Illustrative refinement':'Optional AI second opinion'}</h3>
+       {current.origin==='Fictional example'?<><p className="so-hint">A prewritten example, not an AI assessment of your responses.</p><p>A possible revision is to run a short, representative pilot with explicit productivity, quality, and privacy criteria before company-wide rollout. This preserves the possibility of expansion if the evidence supports it.</p><p className="so-hint">Open questions: representative participation, net productivity, and measurable success thresholds.</p></>:review?<><p className="so-hint">AI suggestion, not your decision or verified evidence.</p><Note label="Possible refined position">{review.refinedStance}</Note><h4>Outstanding concerns or evidence checks</h4><ul>{review.vulnerabilities.map(v=><li key={v}>{v}</li>)}</ul></>:<><p className="so-hint">If useful, ask AI for a possible refinement and unresolved evidence checks. This sends your position, challenges, and reflections to the provider. You can finish without it.</p><button className={secondary} disabled={busy} onClick={getReview}>{busy?<><Loader2 size={17} className="so-spin"/> Reviewing…</>:<>Request AI review <ArrowRight size={17}/></>}</button></>}
+       {error&&<div className="so-error-box" role="alert">{error}</div>}
+      </section>
+      <section className="so-record-section">
+       <h3>Your judgment</h3>
+       <fieldset disabled={busy} className="so-positions"><legend>What is your position now?</legend>{positions.map(p=><label key={p} className={position===p?'selected':''}><input type="radio" name="position" value={p} checked={position===p} onChange={()=>{setPosition(p);setRecordDirty(false);}}/>{p}</label>)}</fieldset>
+       <label className="so-label" htmlFor="decision">Your final reasoning or next decision</label><textarea id="decision" rows={4} maxLength={1800} value={decision} disabled={busy} onChange={e=>{setDecision(e.target.value);setRecordDirty(false);}} placeholder="What changed, what did not, and why?"/>
+       <label className="so-label" htmlFor="evidence">Evidence to seek or next action <span className="so-optional">(optional)</span></label><textarea id="evidence" rows={2} maxLength={900} value={evidence} disabled={busy} onChange={e=>setEvidence(e.target.value)} placeholder="What would you test, investigate, or monitor?"/>
+       {recordDirty&&<div className="so-callout"><Info size={18}/><div>Your reflections changed since you recorded your conclusion. Revise your judgment or <button className="so-inline-button" onClick={()=>setRecordDirty(false)}>confirm it still stands</button>.</div></div>}
+       <p className="so-hint">{hasRecord?'Your decision record is ready to print or save.':'Choose a position and record your reasoning to complete the decision record.'}</p>
+      </section>
+      <div className="so-print"><h3>All challenges and reflections</h3>{current.items.map(p=><div key={p.lens}><strong>{p.lens} ({current.origin})</strong><Note label="Concern">{p.objection}</Note><Note label="Question">{p.question}</Note><Note label="Evidence that could weaken it">{p.falsification}</Note><Note label="Your reflection">{reflections[p.lens]?.trim()||'Not recorded; unresolved'}</Note></div>)}<h3>Your decision</h3><Note label="Position">{position}</Note><Note label="Reasoning">{decision}</Note><Note label="Next action / evidence">{evidence}</Note></div>
+      <footer className="so-footer"><Previous disabled={busy} onClick={()=>go(3)}/><div className="so-action-group"><button className={secondary} onClick={reset} disabled={busy}><RefreshCw size={16}/> New session</button><button className={primary} disabled={!hasRecord||busy} onClick={()=>window.print()}><Printer size={17}/> Print / save record</button></div></footer>
+    </>}
+   </main>
+  </div>}
+ </div>;
+}
