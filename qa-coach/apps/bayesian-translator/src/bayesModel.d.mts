@@ -1,0 +1,10 @@
+export type Rates={prior:number;sensitivity:number;fpr:number};
+export type Observed='present'|'absent';
+export type Frequencies={N:number;haveCondition:number;dontHaveCondition:number;truePositives:number;falsePositives:number;falseNegatives:number;trueNegatives:number};
+export type BayesResult={observed:Observed;prior:number;posteriorPct:number|null;changePct:number|null;givenH:number;givenNotH:number;marginalPct:number;likelihoodRatio:number|null;matchedH:number;matchedNotH:number;matchedTotal:number;frequencies:Frequencies};
+export const RATE_KEYS:readonly (keyof Rates)[];
+export function parseRate(raw:unknown):number|null;
+export function parseRates(raw:Record<keyof Rates,unknown>):Rates|null;
+export function calculateBayes(rates:Rates,observed?:Observed,N?:number):BayesResult;
+export function normalizeExtraction(data:unknown):Record<keyof Rates,string>;
+export function makeRecord(input:{hypothesis:string;evidence:string;sourceNote:string;source:string;rates:Rates;observed:Observed;guess:number|null;originalGuessContext:unknown},result:BayesResult):Record<string,unknown>;

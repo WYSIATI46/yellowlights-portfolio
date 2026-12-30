@@ -1,639 +1,114 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
+import {useEffect, useRef, useState} from 'react';
+import type {ReactNode} from 'react';
+import {ArrowLeft, ArrowRight, BrainCircuit, Check, ChevronRight, Copy, Download, Info, LoaderCircle, Printer, RotateCcw, Sparkles, Table2, Target, TrendingUp} from 'lucide-react';
 import {callAI} from './aiClient';
-import {formatPosterior, formatExpectedCount, allocateIconCounts} from './bayesDisplay.mjs';
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Info, ArrowRight, Sparkles, MessageSquare, X, ChevronRight, Copy, Check, Brain } from 'lucide-react';
+import {formatPosterior,formatExpectedCount,allocateIconCounts} from './bayesDisplay.mjs';
+import {calculateBayes,parseRate,parseRates,normalizeExtraction,makeRecord,RATE_KEYS} from './bayesModel.mjs';
+import type {Rates,Observed,BayesResult} from './bayesModel.mjs';
 
-// --- Constants & Presets ---
-const PRESETS = [
-  {
-    id: 'mammogram',
-    name: 'The Mammogram Paradox',
-    prior: 1, // 1%
-    sensitivity: 90, // 90%
-    fpr: 9, // 9%
-  },
-  {
-    id: 'dna',
-    name: 'DNA Evidence (Cold Hit)',
-    prior: 0.001, // 1 in 100,000
-    sensitivity: 99.9,
-    fpr: 0.01, // 1 in 10,000
-  },
-  {
-    id: 'covid',
-    name: 'Rapid Test (Low Prevalence)',
-    prior: 2,
-    sensitivity: 85,
-    fpr: 2,
-  },
+type RateKey=keyof Rates;
+type RawRates=Record<RateKey,string>;
+type Scenario={id:string;name:string;hypothesis:string;evidence:string;rates:RawRates;sourceNote:string};
+const FICTITIOUS:Scenario={id:'delivery',name:'Delivery risk',hypothesis:'An order will miss its promised delivery date.',evidence:'The fulfillment system flags the order as at risk.',rates:{prior:'5',sensitivity:'80',fpr:'10'},sourceNote:'Fictional illustration: 5% of comparable orders are late. The alert flags 80% of late orders and 10% of on-time orders.'};
+const PRESETS:Scenario[]=[FICTITIOUS,
+ {id:'mammogram',name:'Screening test',hypothesis:'A person in the screened population has the condition.',evidence:'The screening test returns a positive result.',rates:{prior:'1',sensitivity:'90',fpr:'9'},sourceNote:'Illustrative screening probabilities, not clinical data or personal medical advice.'},
+ {id:'rare-match',name:'Rare signal match',hypothesis:'A randomly selected candidate is the true match.',evidence:'A matching system reports a positive match.',rates:{prior:'0.001',sensitivity:'99.9',fpr:'0.01'},sourceNote:'Illustrative rare-event rates, not forensic or legal evidence.'},
+ {id:'rapid-test',name:'Low-prevalence test',hypothesis:'A person in a low-prevalence population has the condition.',evidence:'A rapid test returns a positive result.',rates:{prior:'2',sensitivity:'85',fpr:'2'},sourceNote:'Illustrative screening probabilities, not clinical data.'}
 ];
+const LABELS:Record<RateKey,{name:string;description:string;short:string}> = {
+ prior:{name:'Base rate (prior)',description:'How often is the hypothesis true before seeing this evidence?',short:'P(H)'},
+ sensitivity:{name:'Evidence rate if true',description:'If the hypothesis is true, how often would this evidence appear?',short:'P(E | H)'},
+ fpr:{name:'Evidence rate if false',description:'If the hypothesis is false, how often would this evidence still appear?',short:'P(E | not H)'}
+};
+const blankRates=():RawRates=>({prior:'',sensitivity:'',fpr:''});
+const pct=(n:number|null)=>n===null?'Undefined':formatPosterior(n);
+const rawPct=(n:number)=>String(n)+'%';
+const count=formatExpectedCount;
+const pp=(n:number|null)=>n===null?'—':Math.abs(n)<1e-10?'0.0 pp':Math.abs(n)<.05?(n>0?'+<0.1 pp':'−<0.1 pp'):(n>0?'+':'−')+Math.abs(n).toFixed(1)+' pp';
+const lr=(n:number|null)=>n===null?'Undefined':n===Infinity?'∞':n===0?'0×':n<.01?'<0.01×':n>10000?'>10,000×':Number(n.toPrecision(3)).toLocaleString('en-US')+'×';
+const contextKey=(rates:Rates,observed:Observed,hypothesis:string,evidence:string)=>JSON.stringify({rates,observed,hypothesis:hypothesis.trim(),evidence:evidence.trim()});
+const outcomeName=(observed:Observed)=>observed==='present'?'Evidence present':'Evidence absent';
+const sameGuessContext=(a:string,b:string)=>a===b;
+const clean=(v:string)=>v.trim();
 
-// --- Helper Math ---
-function calculateBayes(priorPct: number, sensPct: number, fprPct: number) {
-  const prior = priorPct / 100;
-  const sens = sensPct / 100;
-  const fpr = fprPct / 100;
-  
-  const probEvidenceGivenTrue = sens;
-  const probEvidenceGivenFalse = fpr;
-  
-  const marginalLikelihood = (probEvidenceGivenTrue * prior) + (probEvidenceGivenFalse * (1 - prior));
-  const posterior = marginalLikelihood === 0 ? NaN : (probEvidenceGivenTrue * prior) / marginalLikelihood;
-  
-  // Natural Frequencies (out of 1000)
-  const N = 1000;
-  const haveCondition = N * prior;
-  const dontHaveCondition = N * (1 - prior);
-  
-  const truePositives = haveCondition * sens;
-  const falseNegatives = haveCondition * (1 - sens);
-  const falsePositives = dontHaveCondition * fpr;
-  const trueNegatives = dontHaveCondition * (1 - fpr);
-
-  return {
-    posteriorPct: posterior * 100,
-    marginalLikelihood,
-    frequencies: {
-      N,
-      haveCondition,
-      dontHaveCondition,
-      truePositives,
-      falseNegatives,
-      falsePositives,
-      trueNegatives,
-      totalPositives: truePositives + falsePositives
-    }
-  };
+function Note({children,warning=false}:{children:ReactNode;warning?:boolean}) {return <div className={'bt-note'+(warning?' warning':'')} role={warning?'alert':undefined}><Info size={17}/><div>{children}</div></div>}
+function RateControl({k,value,onChange,slider=false,prefix='rate'}:{k:RateKey;value:string;onChange:(v:string)=>void;slider?:boolean;prefix?:string}){
+ const valid=parseRate(value);
+ return <div className="bt-rate"><div className="bt-rate-top"><label htmlFor={prefix+'-'+k}>{LABELS[k].name}</label><div className="bt-number"><input id={prefix+'-'+k} aria-label={(prefix==='review'?'Review ': '')+LABELS[k].name+' percentage'} type="text" inputMode="decimal" placeholder="—" value={value} maxLength={24} onChange={e=>onChange(e.target.value)} aria-invalid={value!==''&&valid===null}/><span>%</span></div></div><p className="bt-small">{LABELS[k].description} <span className="bt-symbol">{LABELS[k].short}</span></p>{slider&&<input className="bt-slider" aria-label={LABELS[k].name+' slider'} type="range" min="0" max="100" step=".1" value={valid??0} onChange={e=>onChange(e.target.value)}/>} {value!==''&&valid===null&&<p className="bt-error">Enter a percentage from 0 to 100.</p>}</div>
+}
+function OutcomeControl({value,onChange}:{value:Observed;onChange:(v:Observed)=>void}){return <fieldset className="bt-observation"><legend>What did you observe?</legend><div className="bt-toggle">{(['present','absent'] as const).map(o=><button type="button" key={o} aria-pressed={value===o} className={value===o?'selected':''} onClick={()=>onChange(o)}>{outcomeName(o)}</button>)}</div></fieldset>}
+function PercentBar({value,color}:{value:number;color:string}){return <div className="bt-track"><span style={{width:Math.max(0,Math.min(100,value))+'%',background:color}}/></div>}
+function Summary({result,guess,guessMatches}:{result:BayesResult;guess:number|null;guessMatches:boolean}){
+ const {posteriorPct,prior,changePct,matchedH,matchedNotH,matchedTotal,likelihoodRatio}=result;
+ const heading=posteriorPct===null?'No valid update':Math.abs(changePct!)<1e-10?'The evidence does not change the prior':changePct!>0?'The evidence increases the probability':'The evidence decreases the probability';
+ const share=posteriorPct===null?null:posteriorPct;
+ return <section className="bt-card bt-summary"><p className="bt-kicker"><Target size={17}/> Bayesian update · {outcomeName(result.observed)}</p><div className="bt-metrics"><div><span>Before evidence</span><strong>{pct(prior)}</strong><PercentBar value={prior} color="#a9a69a"/></div><div className="bt-arrow"><ArrowRight size={24}/></div><div><span>After evidence</span><strong className="bt-posterior" data-testid="posterior">{pct(posteriorPct)}</strong>{share!==null&&<PercentBar value={share} color="#31736a"/>}</div><div className="bt-delta"><span>Change</span><strong>{pp(changePct)}</strong></div></div><h2>{heading}</h2>{posteriorPct===null?<Note warning>The observed evidence has a probability of zero under these assumptions. Bayes’ theorem cannot condition on an impossible observation. Revisit the rates or observation.</Note>:<><p className="bt-explain">Among comparable cases with this observation, an expected {count(matchedH)} out of {count(matchedTotal)} per 1,000 cases have a true hypothesis. The remaining {count(matchedNotH)} have a false hypothesis.</p><div className="bt-evidence-bar" role="img" aria-label={pct(posteriorPct)+' of observed cases have a true hypothesis'}><span style={{width:posteriorPct+'%',background:'#31736a'}}/><span style={{width:100-posteriorPct+'%',background:'#b47d30'}}/></div><div className="bt-bar-labels"><span><i className="bt-swatch true"/>Hypothesis true</span><span><i className="bt-swatch false"/>Hypothesis false</span></div></>}<div className="bt-summary-foot"><div><strong>Likelihood ratio: {lr(likelihoodRatio)}</strong><p className="bt-small">{likelihoodRatio===null?'Neither hypothesis predicts this observation.':likelihoodRatio===Infinity?'The observation is impossible when the hypothesis is false.':likelihoodRatio===1?'The observation is equally likely either way.':likelihoodRatio>1?'The observation is more likely if the hypothesis is true.':'The observation is less likely if the hypothesis is true.'} {posteriorPct!==null?'The ratio multiplies prior odds.':''}{(prior===0||prior===100)&&posteriorPct!==null?' A prior of exactly 0% or 100% cannot be moved by a possible observation.':''}</p></div>{guess!==null&&<div className="bt-guess-result"><strong>Intuitive estimate: {pct(guess)}</strong><p className="bt-small">{!guessMatches?'Recorded for the original inputs; not compared after edits.':posteriorPct===null?'No calculated probability to compare.':Math.abs(guess-posteriorPct)<.05?'Your estimate matches the calculation.':`Difference from calculated result: ${pp(guess-posteriorPct)}. This is a comparison, not a calibration score.`}</p></div>}</div></section>
+}
+function Frequencies({result}:{result:BayesResult}){
+ const f=result.frequencies, present=result.observed==='present';
+ const icons=allocateIconCounts(f);
+ const entries=[
+  {key:'truePositives',label:'True hypothesis, evidence present',color:present?'#31736a':'#8aada5'},
+  {key:'falsePositives',label:'False hypothesis, evidence present',color:present?'#b47d30':'#d8d7ce'},
+  {key:'falseNegatives',label:'True hypothesis, evidence absent',color:present?'#8aada5':'#31736a'},
+  {key:'trueNegatives',label:'False hypothesis, evidence absent',color:present?'#d8d7ce':'#b47d30'}
+ ] as const;
+ const dotColors=entries.flatMap(e=>Array.from({length:icons[e.key]},()=>e.color));
+ const rare=entries.some(e=>f[e.key]>0&&icons[e.key]===0);
+ return <section className="bt-card"><p className="bt-kicker"><Table2 size={17}/> Natural frequencies</p><h2>Imagine 1,000 comparable cases</h2><p className="bt-small">Expected counts from the rates you entered. The highlighted column is the observed outcome.</p><div className="bt-frequency-grid"><div className="bt-table-wrap"><table className="bt-table"><thead><tr><th scope="col">Hypothesis</th><th scope="col" className={present?'bt-highlight':''}>Evidence present</th><th scope="col" className={!present?'bt-highlight':''}>Evidence absent</th><th scope="col">Total</th></tr></thead><tbody><tr><th scope="row">True</th><td className={present?'bt-highlight':''}>{count(f.truePositives)}</td><td className={!present?'bt-highlight':''}>{count(f.falseNegatives)}</td><td>{count(f.haveCondition)}</td></tr><tr><th scope="row">False</th><td className={present?'bt-highlight':''}>{count(f.falsePositives)}</td><td className={!present?'bt-highlight':''}>{count(f.trueNegatives)}</td><td>{count(f.dontHaveCondition)}</td></tr><tr><th scope="row">Total</th><td className={present?'bt-highlight':''}>{count(f.truePositives+f.falsePositives)}</td><td className={!present?'bt-highlight':''}>{count(f.falseNegatives+f.trueNegatives)}</td><td>1,000</td></tr></tbody></table><p className="bt-small bt-count-note">Expected counts may be fractional. Display values are rounded; the calculation uses full precision.</p><div className="bt-formula"><span>True cases with observation</span><span>All cases with observation</span></div><p className="bt-formula-result">{count(result.matchedH)} ÷ {count(result.matchedTotal)} ≈ <strong>{pct(result.posteriorPct)}</strong></p></div><div className="bt-icons"><svg viewBox="0 0 400 250" role="img" aria-label="Rounded 1,000-case icon array"><title>1000 comparable cases</title>{dotColors.map((color,i)=><circle key={i} cx={(i%40)*10+5} cy={Math.floor(i/40)*10+5} r="3.6" fill={color}/>)}</svg><div className="bt-legend">{entries.map(e=><div key={e.key}><i style={{background:e.color}}/><span>{e.label}</span><strong>{icons[e.key]}</strong></div>)}</div><p className="bt-small">Whole dots are rounded to total 1,000.{rare?' Some nonzero rare outcomes are too small to appear; use the expected counts.':''}</p></div></div></section>
+}
+function Sensitivity({rates,observed,result}:{rates:Rates;observed:Observed;result:BayesResult}){
+ const x=(p:number)=>40+p*3.05,y=(p:number)=>165-p*1.35;
+ const priors=[...new Set([...Array.from({length:101},(_,i)=>i),...Array.from({length:9},(_,i)=>10**(-i-1)),...Array.from({length:9},(_,i)=>100-10**(-i-1)),rates.prior])].sort((a,b)=>a-b);
+ const pts=priors.map(prior=>calculateBayes({...rates,prior},observed).posteriorPct);
+ const path=pts.map((v,i)=>v===null?'':`${i===0||pts[i-1]===null?'M':'L'}${x(priors[i])} ${y(v)}`).filter(Boolean).join(' ');
+ const alternatives=[rates.prior/2,rates.prior,Math.min(100,rates.prior*2)];
+ return <section className="bt-card"><p className="bt-kicker"><TrendingUp size={17}/> Sensitivity analysis</p><h2>What if the base rate is different?</h2><p className="bt-small">The other two rates stay fixed. Try changing them in the sidebar to see how the relationship changes.</p><div className="bt-sensitivity"><svg viewBox="0 0 370 205" role="img" aria-label="Posterior versus prior probability chart"><title>Posterior probability versus prior probability</title>{[0,25,50,75,100].map(v=><g key={v}><line x1={40} x2={345} y1={y(v)} y2={y(v)} stroke="#e1ded5" strokeWidth="1"/><text x="32" y={y(v)+4} textAnchor="end" className="bt-axis">{v}%</text><text x={x(v)} y="182" textAnchor="middle" className="bt-axis">{v}%</text></g>)}<line x1={40} y1={165} x2={345} y2={30} stroke="#a4a198" strokeDasharray="5 4"/><path d={path} fill="none" stroke="#31736a" strokeWidth="3" strokeLinejoin="round"/>{result.posteriorPct!==null&&<g><line x1={x(rates.prior)} x2={x(rates.prior)} y1={y(result.posteriorPct)} y2="165" stroke="#31736a" strokeDasharray="3 3"/><circle cx={x(rates.prior)} cy={y(result.posteriorPct)} r="5" fill="#31736a" stroke="white" strokeWidth="2"/></g>}<text x="40" y="16" className="bt-axis">Posterior</text><text x="192" y="201" textAnchor="middle" className="bt-axis">Prior</text></svg><div className="bt-alternatives"><p className="bt-small">Compare three assumptions</p>{alternatives.map((p,i)=><div className={i===1?'current':''} key={i}><span>{['Half prior','Current prior','Double prior (max 100%)'][i]}<small>{rawPct(p)}</small></span><strong>{pct(calculateBayes({...rates,prior:p},observed).posteriorPct)}</strong></div>)}<p className="bt-small">Dashed diagonal = no change from prior.</p></div></div></section>
+}
+function Formula({result,rates}:{result:BayesResult;rates:Rates}){
+ return <section className="bt-card bt-formula-card"><h2>Bayes’ theorem</h2><p className="bt-small">For this observation, multiply each hypothesis probability by its evidence likelihood, then normalize.</p><div className="bt-equation"><span>P(H | observation) =</span><div><span>P(H) × P(observation | H)</span><span>P(H) × P(observation | H) + P(not H) × P(observation | not H)</span></div></div><div className="bt-equation bt-values"><div><span>{rawPct(rates.prior)} × {rawPct(result.givenH)}</span><span>{rawPct(rates.prior)} × {rawPct(result.givenH)} + {rawPct(100-rates.prior)} × {rawPct(result.givenNotH)}</span></div><strong>= {pct(result.posteriorPct)}</strong></div><p className="bt-small">Probability of the observation itself: {pct(result.marginalPct)}. A posterior is conditional on the stated model, not proof that its inputs are accurate.</p></section>
+}
+function AIReview({rates,observed}:{rates:Rates;observed:Observed}){
+ const [question,setQuestion]=useState(''),[answer,setAnswer]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const guard=useRef(false);
+ async function ask(){if(guard.current||!question.trim())return;guard.current=true;setBusy(true);setError('');setAnswer('');try{const r=await callAI<{answer:string}>('bayes.explain',{prior:rates.prior,sensitivity:observed==='present'?rates.sensitivity:100-rates.sensitivity,fpr:observed==='present'?rates.fpr:100-rates.fpr,question:`The rates describe the selected observation (${outcomeName(observed)}). ${question.trim()}`});if(typeof r.answer!=='string'||!r.answer.trim())throw new Error('AI returned an incomplete explanation.');setAnswer(r.answer);}catch(e){setError(e instanceof Error?e.message:'AI unavailable.');}finally{guard.current=false;setBusy(false);}}
+ return <details className="bt-card bt-ai bt-no-print"><summary><Sparkles size={17}/> Optional AI explanation</summary><p className="bt-small">Sends only the current numeric rates and your question to the AI provider. Avoid sensitive information; the calculated results do not depend on AI.</p><label className="bt-field"><span>Your question</span><textarea rows={2} maxLength={1050} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="e.g., Why does a high evidence rate not guarantee the hypothesis is true?"/></label><button className="bt-btn secondary" onClick={ask} disabled={busy||!question.trim()}>{busy?<LoaderCircle className="bt-spin" size={16}/>:<Sparkles size={16}/>} {busy?'Explaining…':'Ask AI'}</button>{error&&<Note warning>{error} Your calculations are unchanged.</Note>}{answer&&<div className="bt-answer"><strong>AI explanation · Review for accuracy</strong><p>{answer}</p></div>}</details>
 }
 
-// --- Main Application ---
-export default function App() {
-  const [hasStarted, setHasStarted] = useState(false);
-
-  return (
-    <AnimatePresence mode="wait">      {!hasStarted ? (
-        <LandingPage key="landing" onStart={() => setHasStarted(true)} />
-      ) : (
-        <motion.div 
-          key="app"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.5 }}
-          className="min-h-screen w-full"
-        >
-          <TranslatorApp />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
+export default function App(){
+ const [stage,setStage]=useState<'intro'|'setup'|'results'>('intro');
+ const [hypothesis,setHypothesis]=useState(''),[evidence,setEvidence]=useState(''),[sourceNote,setSourceNote]=useState('');
+ const [source,setSource]=useState('User-entered assumptions'),[preset,setPreset]=useState('');
+ const [raw,setRaw]=useState<RawRates>(blankRates),[observed,setObserved]=useState<Observed>('present');
+ const [guess,setGuess]=useState(''),[guessContext,setGuessContext]=useState('');
+ const [claim,setClaim]=useState(''),[extracted,setExtracted]=useState<RawRates|null>(null),[extractError,setExtractError]=useState(''),[extracting,setExtracting]=useState(false);
+ const extractGuard=useRef(false);
+ const [validation,setValidation]=useState(''),[copyStatus,setCopyStatus]=useState('');
+ const titleRef=useRef<HTMLDivElement>(null);
+ const rates=parseRates(raw),guessValue=parseRate(guess);
+ const result=rates?calculateBayes(rates,observed):null;
+ const currentKey=rates?contextKey(rates,observed,hypothesis,evidence):'';
+ function go(s:typeof stage){setValidation('');setCopyStatus('');setStage(s);}
+ useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});titleRef.current?.querySelector('h1')?.focus({preventScroll:true});},[stage]);
+ const markManual=()=>{if(preset){setSource('User-edited illustrative example');}else if(source.startsWith('AI'))setSource('User-reviewed and edited AI extraction');};
+ function setRate(k:RateKey,v:string){setRaw(p=>({...p,[k]:v}));markManual();setValidation('');setCopyStatus('');}
+ function loadScenario(s:Scenario){setHypothesis(s.hypothesis);setEvidence(s.evidence);setRaw({...s.rates});setSourceNote(s.sourceNote);setSource('Illustrative example (fictional rates)');setPreset(s.id);setObserved('present');setGuess('');setGuessContext('');setClaim('');setExtracted(null);setExtractError('');setCopyStatus('');setValidation('');}
+ function clear(){setHypothesis('');setEvidence('');setSourceNote('');setRaw(blankRates());setSource('User-entered assumptions');setPreset('');setObserved('present');setGuess('');setGuessContext('');setClaim('');setExtracted(null);setExtractError('');}
+ function begin(example:boolean){clear();if(example)loadScenario(FICTITIOUS);go('setup');}
+ function newTranslation(){if(!window.confirm('Start a new translation? Your current entries will be cleared.'))return;clear();go('intro');}
+ function translate(){if(!clean(hypothesis)||!clean(evidence)){setValidation('Define both the hypothesis and the evidence before continuing.');return;}if(!rates){setValidation('Enter all three percentages between 0 and 100. Missing values are not zero.');return;}if(guess.trim()&&guessValue===null){setValidation('Enter a valid intuitive estimate from 0 to 100, or leave it blank.');return;} if(guessValue!==null&&!guessContext)setGuessContext(currentKey);else if(guessValue===null)setGuessContext('');go('results');}
+ async function extract(){if(extractGuard.current||!claim.trim())return;extractGuard.current=true;setExtracting(true);setExtractError('');setExtracted(null);try{const r=await callAI<unknown>('bayes.extract',{claim:claim.trim()});setExtracted(normalizeExtraction(r));}catch(e){setExtractError(e instanceof Error?e.message:'AI extraction unavailable.');}finally{extractGuard.current=false;setExtracting(false);}}
+ function applyExtraction(){if(!extracted)return;setRaw(extracted);setPreset('');setSource('AI extraction / manual completion (user-reviewed; not verified)');setSourceNote('Rates extracted from a user-provided probability claim. Missing or ambiguous rates must be entered manually.');setExtracted(null);setValidation('');}
+ function record(){if(!rates||!result)return null;return makeRecord({hypothesis,evidence,sourceNote,source,rates,observed,guess:guessValue,originalGuessContext:guessContext?JSON.parse(guessContext):null},result);}
+ function reportText(){if(!rates||!result)return '';return ['Bayesian translation | Yellowlights.ai',`Hypothesis: ${clean(hypothesis)}`,`Evidence: ${clean(evidence)}`,`Observed: ${outcomeName(observed)}`,`Prior: ${rawPct(rates.prior)}`,`Evidence rate if true: ${rawPct(rates.sensitivity)}`,`Evidence rate if false: ${rawPct(rates.fpr)}`,`Posterior: ${pct(result.posteriorPct)}`,`Change: ${pp(result.changePct)}`,`Likelihood ratio: ${lr(result.likelihoodRatio)}`,`Expected observed cases per 1,000: ${count(result.matchedTotal)}; hypothesis true: ${count(result.matchedH)}; hypothesis false: ${count(result.matchedNotH)}.`,`Source: ${source}`,`Assumptions: ${clean(sourceNote)||'Not recorded'}`,guessValue===null?'':`Intuitive estimate: ${pct(guessValue)}${guessContext!==currentKey?' (original inputs)':''}`, 'Conditional on stated inputs, not verified probabilities or a calibration score.'].filter(Boolean).join('\n');}
+ async function copy(){try{await navigator.clipboard.writeText(reportText());setCopyStatus('Copied');}catch{setCopyStatus('Copy unavailable. Use Print / Save PDF or download JSON.');}}
+ function download(){const r=record();if(!r)return;const url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='bayesian-translation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ const edit=()=>go('setup');
+ return <div className="bt-shell"><header className="bt-header bt-no-print"><div className="bt-brand"><BrainCircuit size={24}/><span>Yellowlights<span className="bt-muted">.ai</span></span></div>{stage!=='intro'&&<div className="bt-actions">{preset&&<span className="bt-badge">{source.startsWith('User-edited')?'Edited example':'Fictional example'}</span>}<button className="bt-text-btn" onClick={newTranslation} disabled={extracting}><RotateCcw size={15}/> New translation</button></div>}</header>
+ <div ref={titleRef}>
+ {stage==='intro'?<main className="bt-card bt-intro"><p className="bt-kicker"><BrainCircuit size={18}/> Judgment under uncertainty</p><h1 tabIndex={-1}>The Bayesian Translator</h1><p className="bt-lede">How much should new evidence change your belief? Translate conditional probabilities into an intuitive visual update without losing the base rate.</p><div className="bt-actions"><button className="bt-btn primary" onClick={()=>begin(false)}>Begin a translation <ArrowRight size={17}/></button><button className="bt-btn secondary" onClick={()=>begin(true)}>Try a fictional example <ChevronRight size={17}/></button></div><p className="bt-small bt-intro-hint">Explore the entire fictional example without using AI.</p><div className="bt-intro-grid"><div><Target/><h2>Define the hypothesis</h2><p>Separate what you believe from the evidence you observed.</p></div><div><Table2/><h2>Translate the numbers</h2><p>See the prior, posterior and natural frequencies together.</p></div><div><TrendingUp/><h2>Stress-test your belief</h2><p>Change the assumptions and observe how the probability moves.</p></div></div><p className="bt-method">A learning and decision-support tool based on Bayes’ theorem. The model is exact for its stated probabilities, but your inputs may be uncertain estimates.</p></main>:<>
+ <nav className="bt-steps bt-no-print" aria-label="Workflow progress"><span className={stage==='setup'?'active':'done'} aria-current={stage==='setup'?'step':undefined}>{stage==='results'?<Check size={15}/>:<span>1</span>} Define assumptions</span><span className={stage==='results'?'active':''} aria-current={stage==='results'?'step':undefined}><span>2</span> Translate & explore</span></nav>
+ {stage==='setup'?<div className="bt-layout"><main className="bt-card bt-setup"><h1 tabIndex={-1}>Define the update</h1><p className="bt-lede">What is the hypothesis, what evidence could you observe, and how likely is that evidence in each possible world?</p><div className="bt-presets"><span className="bt-small">Illustrative scenarios</span><div className="bt-actions">{PRESETS.map(s=><button key={s.id} type="button" className={'bt-chip'+(preset===s.id?' selected':'')} aria-pressed={preset===s.id} disabled={extracting} onClick={()=>{if((hypothesis||evidence||raw.prior||raw.sensitivity||raw.fpr)&&!window.confirm('Replace the current scenario and rates with this illustration?'))return;loadScenario(s);}}>{s.name}</button>)}</div></div><label className="bt-field"><span>Hypothesis (H)</span><textarea rows={2} maxLength={500} value={hypothesis} onChange={e=>{setHypothesis(e.target.value);markManual();}} placeholder="e.g., A shipment will be delivered late."/></label><label className="bt-field"><span>Evidence (E)</span><textarea rows={2} maxLength={500} value={evidence} onChange={e=>{setEvidence(e.target.value);markManual();}} placeholder="e.g., The shipment is flagged by an alert."/></label><details className="bt-extract"><summary><Sparkles size={16}/> Extract rates from a claim with AI (optional)</summary><p className="bt-small">Paste a claim containing the actual rates. Overall accuracy alone does not specify the two conditional rates. Avoid sensitive information; the claim is sent to the AI provider.</p><label className="bt-field"><span>Probability claim</span><textarea rows={3} maxLength={2500} value={claim} disabled={extracting} onChange={e=>{setClaim(e.target.value);setExtracted(null);setExtractError('');}} placeholder="e.g., 5% of orders are late; 80% of late orders and 10% of on-time orders trigger an alert."/></label><button className="bt-btn secondary" onClick={extract} disabled={extracting||!claim.trim()}>{extracting?<LoaderCircle className="bt-spin" size={17}/>:<Sparkles size={17}/>} {extracting?'Extracting…':'Extract rates'}</button>{extractError&&<Note warning>{extractError} Enter rates manually to continue.</Note>}{extracted&&<div className="bt-extraction-review"><h3>Review the extracted rates</h3><p className="bt-small">AI may misinterpret a claim. Missing values stay blank and must be supplied, not guessed.</p>{RATE_KEYS.map(k=><RateControl key={k} k={k} prefix="review" value={extracted[k]} onChange={v=>setExtracted(p=>p?{...p,[k]:v}:p)}/>)}<div className="bt-actions"><button className="bt-btn primary" onClick={applyExtraction} disabled={RATE_KEYS.some(k=>extracted[k]!==''&&parseRate(extracted[k])===null)}>Apply reviewed rates</button><button className="bt-text-btn" onClick={()=>setExtracted(null)}>Discard</button></div></div>}</details><h2 className="bt-section-title">Three probabilities</h2><div className="bt-rate-list">{RATE_KEYS.map(k=><RateControl key={k} k={k} value={raw[k]} onChange={v=>setRate(k,v)}/>)}</div><label className="bt-field"><span>Source or assumptions <small>Optional</small></span><textarea rows={2} maxLength={1000} value={sourceNote} onChange={e=>setSourceNote(e.target.value)} placeholder="Where do the rates come from? Which are estimates?"/></label><OutcomeControl value={observed} onChange={setObserved}/><label className="bt-field bt-guess"><span>Your intuitive estimate <small>Optional</small></span><p className="bt-small">{guessContext?'Your existing estimate stays linked to its original inputs. Edit it to record a new estimate.':'Before seeing the calculation, what do you think the probability of H is after this observation?'}</p><div className="bt-number"><input type="text" inputMode="decimal" maxLength={24} value={guess} aria-label="Intuitive estimate percentage" onChange={e=>{setGuess(e.target.value);setGuessContext('');}} placeholder="—" aria-invalid={guess!==''&&guessValue===null}/><span>%</span></div></label>{validation&&<Note warning>{validation}</Note>}<div className="bt-nav"><button className="bt-btn secondary" onClick={()=>{if(!hypothesis&&!evidence&&!raw.prior&&!raw.sensitivity&&!raw.fpr||window.confirm('Return to the introduction? Starting a new translation will replace your entries.'))go('intro');}} disabled={extracting}><ArrowLeft size={17}/> Back</button><button className="bt-btn primary" onClick={translate} disabled={extracting}>Translate probabilities <ArrowRight size={17}/></button></div></main><aside className="bt-sidebar"><p className="bt-kicker"><Target size={15}/> Translation summary</p><h2>{clean(hypothesis)||'Your hypothesis'}</h2><p className="bt-small">{clean(evidence)||'Define one observable piece of evidence.'}</p><div className="bt-divider"/>{RATE_KEYS.map(k=><div className="bt-stat" key={k}><span>{LABELS[k].name}</span><strong>{parseRate(raw[k])===null?'Not entered':rawPct(parseRate(raw[k])!)}</strong></div>)}<p className="bt-small bt-source">{source}</p><Note>Use the same population and time horizon for all three rates. Evidence frequency if H is true is not the probability that H is true given evidence.</Note></aside></div>:<div className="bt-results"><div className="bt-result-header"><div><p className="bt-kicker">Translation record</p><h1 tabIndex={-1}>Translate & explore</h1><h2 className="bt-hypothesis">{hypothesis.trim()}</h2><p className="bt-small"><strong>Evidence:</strong> {evidence.trim()}</p></div><div className="bt-actions bt-no-print"><button className="bt-btn secondary" onClick={edit}><ArrowLeft size={16}/> Edit setup</button><button className="bt-btn secondary" disabled={!result} onClick={copy}>{copyStatus==='Copied'?<Check size={16}/>:<Copy size={16}/>} Copy</button><button className="bt-btn primary" disabled={!result} onClick={()=>window.print()}><Printer size={16}/> Print / Save PDF</button></div>{copyStatus&&<p className="bt-small" role="status">{copyStatus}</p>}</div><div className="bt-layout bt-workbench"><main className="bt-result-main">{rates&&result?<><Summary result={result} guess={guessValue} guessMatches={sameGuessContext(guessContext,currentKey)}/><Frequencies result={result}/><Sensitivity rates={rates} observed={observed} result={result}/><Formula result={result} rates={rates}/><AIReview key={currentKey} rates={rates} observed={observed}/><section className="bt-card bt-record"><h2>Assumptions & record</h2><p className="bt-small">{source}</p><div className="bt-record-rates">{RATE_KEYS.map(k=><div key={k}><span>{LABELS[k].name}</span><strong>{rawPct(rates[k])}</strong></div>)}</div><p>{source.startsWith('User-edited')?'Original example context: ':''}{sourceNote.trim()||'No source or assumption notes recorded.'}</p><p className="bt-small">Rates are user-supplied or illustrative, not verified. The posterior is conditional on these inputs, not a measurement of forecasting skill. Re-evaluate rates when new information arrives.</p><div className="bt-actions bt-no-print"><button className="bt-btn secondary" onClick={download}><Download size={16}/> Download record (JSON)</button></div></section></>:<section className="bt-card"><h2>Complete the rates</h2><Note warning>Enter three valid percentages between 0 and 100. No results are shown for incomplete or invalid assumptions.</Note></section>}</main><aside className="bt-sidebar bt-controls"><p className="bt-kicker"><TrendingUp size={16}/> Explore assumptions</p><OutcomeControl value={observed} onChange={v=>{setObserved(v);setCopyStatus('');}}/><div className="bt-divider"/>{RATE_KEYS.map(k=><RateControl key={k} k={k} value={raw[k]} onChange={v=>setRate(k,v)} slider/>)}<p className="bt-small bt-source">{source}</p>{preset&&<button className="bt-text-btn bt-no-print" onClick={()=>{const s=PRESETS.find(p=>p.id===preset);if(s){setRaw({...s.rates});setObserved('present');setCopyStatus('');}}}><RotateCcw size={15}/> Restore original rates</button>}<p className="bt-small bt-no-print">Change any rate or toggle the observation to update all views instantly. For fine precision, type a percentage.</p></aside></div></div>}
+ </>}
+ </div></div>
 }
-
-function TranslatorApp() {
-  // State
-  const [prior, setPrior] = useState<number>(PRESETS[0].prior);
-  const [sensitivity, setSensitivity] = useState<number>(PRESETS[0].sensitivity);
-  const [fpr, setFpr] = useState<number>(PRESETS[0].fpr);
-  const [activePreset, setActivePreset] = useState<string>(PRESETS[0].id);
-  
-  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  
-  // AI Parser State
-  const [pasteInput, setPasteInput] = useState('');
-  const [isParsing, setIsParsing] = useState(false);
-
-  // Derived Math
-  const { posteriorPct, frequencies } = calculateBayes(prior, sensitivity, fpr);
-  const posteriorLabel = formatPosterior(posteriorPct);
-  const iconCounts = allocateIconCounts(frequencies);
-  const rareRoundedAway = Object.keys(iconCounts).some(k => frequencies[k as keyof typeof iconCounts] > 0 && iconCounts[k as keyof typeof iconCounts] === 0);
-
-  // Handlers
-  const handlePresetChange = (id: string) => {
-    const preset = PRESETS.find(p => p.id === id);
-    if (preset) {
-      setPrior(preset.prior);
-      setSensitivity(preset.sensitivity);
-      setFpr(preset.fpr);
-      setActivePreset(preset.id);
-    }
-  };
-
-  const handleSliderChange = (setter: React.Dispatch<React.SetStateAction<number>>) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setActivePreset('custom');
-    const next=parseFloat(e.target.value);
-    if (Number.isFinite(next) && next>=0 && next<=100) setter(next);
-  };
-
-  const handleCopy = () => {
-    const text = `Bayesian Translation:\nBase Rate: ${prior}%\nTrue Positive Rate: ${sensitivity}%\nFalse Positive Rate: ${fpr}%\n\nResult: ${Number.isFinite(posteriorPct) ? `Conditional probability after a positive result: ${posteriorLabel}` : 'A positive result has probability zero under these assumptions, so the conditional probability is undefined.'}`;
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleParseClaim = async () => {
-    if (!pasteInput.trim() || isParsing) return;
-    setIsParsing(true);
-    try {
-      const data = await callAI<{baseRate:number|null;sensitivity:number|null;falsePositiveRate:number|null}>('bayes.extract',{claim:pasteInput});
-      const values=[data.baseRate,data.sensitivity,data.falsePositiveRate];
-      if (!values.every(v=>typeof v==='number' && Number.isFinite(v) && v>=0 && v<=100)) {
-        alert('The claim does not specify all three required rates. Enter the missing rates manually; the existing values were not changed.'); return;
-      }
-      if (!window.confirm(`Review these extracted values: base rate ${data.baseRate}%, sensitivity ${data.sensitivity}%, false positive rate ${data.falsePositiveRate}%. Apply them?`)) return;
-      setPrior(data.baseRate!);setSensitivity(data.sensitivity!);setFpr(data.falsePositiveRate!);
-      setActivePreset('custom');
-      setPasteInput('');
-    } catch (error) {
-      console.error("Failed to parse claim:", error);
-      alert(error instanceof Error ? error.message : 'Could not extract the rates. Enter them manually.');
-    } finally {
-      setIsParsing(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen flex flex-col md:flex-row">
-      
-      {/* Left Sidebar: Controls */}
-      <div className="w-full md:w-80 bg-bg-warm border-r border-ink/10 flex flex-col md:h-screen md:overflow-y-auto shrink-0 z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
-        <div className="p-6 border-b border-ink/10">
-          <h1 className="font-display text-3xl leading-tight mb-2">The Bayesian<br/>Translator</h1>
-          <p className="text-sm text-ink/60 font-accent">Stabilizing the decision cycle.</p>
-        </div>
-
-        <div className="p-6 flex-1 flex flex-col gap-8">
-          
-          {/* Entry Mode 1: Paste Claim */}
-          <div className="space-y-3">
-            <label htmlFor="bayes-claim" className="font-accent text-xs uppercase tracking-widest font-semibold">1. Paste a Claim</label>
-            <div className="space-y-2">
-              <textarea
-                id="bayes-claim"
-                value={pasteInput}
-                onChange={(e) => setPasteInput(e.target.value)}
-                placeholder="e.g., 'Prior 1%, sensitivity 95%, false positive rate 5%'"
-                className="w-full bg-white/50 border border-ink/20 rounded-lg p-3 text-sm resize-none focus:outline-none focus:border-ink focus:ring-1 focus:ring-ink transition-all"
-                rows={3}
-              />
-              <button 
-                onClick={handleParseClaim}
-                disabled={isParsing || !pasteInput.trim()}
-                aria-busy={isParsing}
-                className="inline-flex items-center gap-2 bg-text-ink text-bg-warm px-3 py-2 rounded-md text-xs hover:bg-text-ink/80 disabled:opacity-50 transition-colors"
-              >
-                {isParsing ? <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1 }}><Sparkles size={14}/></motion.div> : <ArrowRight size={14} />}
-                {isParsing ? 'Extracting rates…' : 'Extract rates with AI'}
-              </button>
-            </div>
-          </div>
-
-          <hr className="border-ink/10" />
-
-          <p className="text-xs text-ink/60">AI extraction is optional. Review the extracted rates; avoid sharing sensitive details. Presets are illustrative, not medical or legal guidance.</p>
-          {/* Entry Mode 2: Templates */}
-          <div className="space-y-3">
-            <label className="font-accent text-xs uppercase tracking-widest font-semibold">2. Or Choose a Scenario</label>
-            <div className="flex flex-col gap-2">
-              {PRESETS.map(preset => (
-                <button
-                  key={preset.id}
-                  onClick={() => handlePresetChange(preset.id)}
-                  aria-pressed={activePreset === preset.id}
-                  className={`text-left px-3 py-2 rounded-md text-sm transition-colors ${activePreset === preset.id ? 'bg-text-ink text-bg-warm' : 'hover:bg-ink/5'}`}
-                >
-                  {preset.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <hr className="border-ink/10" />
-
-          {/* Entry Mode 3: Manual Sliders */}
-          <div className="space-y-6 pb-8">
-            <label className="font-accent text-xs uppercase tracking-widest font-semibold">3. Fine-Tune Parameters</label>
-            
-            <SliderControl 
-              label="Base Rate (Prior)" 
-              value={prior} 
-              onChange={handleSliderChange(setPrior)} 
-              min={0} max={100} step="any" 
-              desc="How common is it overall?"
-            />
-            <SliderControl 
-              label="True Positive Rate" 
-              value={sensitivity} 
-              onChange={handleSliderChange(setSensitivity)} 
-              min={0} max={100} step="any" 
-              desc="If they have it, will it test positive?"
-            />
-            <SliderControl 
-              label="False Positive Rate" 
-              value={fpr} 
-              onChange={handleSliderChange(setFpr)} 
-              min={0} max={100} step="any" 
-              desc="If they don't, will it falsely test positive?"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content: The Translation Engine */}
-      <div className="flex-1 min-w-0 md:h-screen md:overflow-y-auto relative">
-        
-        {/* Top Bar */}
-        <div className="sticky top-0 bg-bg-warm/80 backdrop-blur-md border-b border-ink/10 p-4 flex flex-wrap gap-2 justify-between items-center z-20">
-          <div className="font-accent text-sm font-medium">Translation Engine</div>
-          <div className="flex gap-2">
-            <button onClick={handleCopy} className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-ink/20 text-xs font-accent hover:bg-ink/5 transition-colors">
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-              {copied ? 'Copied' : 'Copy Result'}
-            </button>
-            <button onClick={() => setIsAiPanelOpen(true)} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-text-ink text-bg-warm text-xs font-accent hover:bg-text-ink/90 transition-colors">
-              <MessageSquare size={14} />
-              AI Explainer
-            </button>
-          </div>
-        </div>
-
-        <div className="p-6 md:p-12 max-w-6xl mx-auto space-y-12">
-          
-          {/* The Three Pillars */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-            
-            {/* Pillar A: Formula */}
-            <div className="space-y-6">
-              <h2 className="font-accent text-xs uppercase tracking-widest font-semibold border-b border-ink/20 pb-2">A. The Formal Logic</h2>
-              <div className="bg-white/40 p-6 rounded-xl border border-ink/10 space-y-4">
-                <div className="text-center space-y-2">
-                  <div className="text-sm text-ink/60">Posterior Probability</div>
-                  <div className="font-display text-5xl">{posteriorLabel}</div>
-                </div>
-                <hr className="border-ink/10" />
-                <div className="space-y-3 font-mono text-xs text-ink/80">
-                  <div className="flex justify-between">
-                    <span>P(H) Prior:</span>
-                    <span>{prior}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>P(E|H) Sensitivity:</span>
-                    <span>{sensitivity}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>P(E|¬H) False Alarm:</span>
-                    <span>{fpr}%</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Pillar B: Natural Frequencies */}
-            <div className="space-y-6">
-              <h2 className="font-accent text-xs uppercase tracking-widest font-semibold border-b border-ink/20 pb-2">B. Natural Frequencies</h2>
-              <div className="bg-white/40 p-6 rounded-xl border border-ink/10">
-                <TreeDiagram frequencies={frequencies} />
-              </div>
-            </div>
-
-            {/* Pillar C: Icon Array */}
-            <div className="space-y-6">
-              <h2 className="font-accent text-xs uppercase tracking-widest font-semibold border-b border-ink/20 pb-2">C. Visceral Reality</h2>
-              <div className="bg-white/40 p-6 rounded-xl border border-ink/10 flex flex-col items-center">
-                <IconArray iconCounts={iconCounts} />
-                <div className="mt-6 w-full grid grid-cols-2 gap-y-2 gap-x-4 text-[10px] font-accent uppercase tracking-wider">
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-tp"></div> True Pos ({iconCounts.truePositives})</div>
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-fp"></div> False Pos ({iconCounts.falsePositives})</div>
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-viz-fn"></div> False Neg ({iconCounts.falseNegatives})</div>
-                  <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full border border-ink/30"></div> True Neg ({iconCounts.trueNegatives})</div>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-ink/60">1,000 dots; whole-dot counts are rounded to sum to 1,000. {rareRoundedAway?'A rare nonzero outcome may have no visible dots. See the expected counts in the frequency tree.':''}</p>
-              </div>
-            </div>
-
-          </div>
-
-          {/* The Aha Moment Card */}
-          <motion.div 
-            layout
-            className="bg-text-ink text-bg-warm p-8 md:p-10 rounded-2xl shadow-2xl relative overflow-hidden"
-          >
-            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-viz-fp via-viz-tp to-accent-gray opacity-50"></div>
-            <h3 className="font-accent text-sm uppercase tracking-widest text-bg-warm/60 mb-4">The Synthesis</h3>
-            <p className="font-display text-2xl md:text-4xl leading-snug text-balance">
-              {Number.isFinite(posteriorPct) ? <>With sensitivity <span className="text-accent-gray">{sensitivity}%</span>, the conditional probability given a positive result is <span className="text-viz-fp">{posteriorLabel}</span> under these assumptions.</> : <>A positive result has zero probability under the supplied assumptions, so the conditional probability is undefined.</>}
-            </p>
-            <p className="mt-6 text-bg-warm/80 font-accent max-w-2xl leading-relaxed">
-              The result depends on the base rate ({prior}%), sensitivity and false positive rate together. Expected true positives: {formatExpectedCount(frequencies.truePositives)}; expected false positives: {formatExpectedCount(frequencies.falsePositives)} per 1,000. Rounded icons are illustrative.
-            </p>
-          </motion.div>
-
-        </div>
-      </div>
-
-      {/* Right Sidebar: AI Explainer */}
-      <AnimatePresence>
-        {isAiPanelOpen && (
-          <AiSidebar 
-            onClose={() => setIsAiPanelOpen(false)} 
-            context={{ prior, sensitivity, fpr, posteriorPct, frequencies }}
-          />
-        )}
-      </AnimatePresence>
-
-    </div>
-  );
-}
-
-// --- Subcomponents ---
-
-function SliderControl({ label, value, onChange, min, max, step, desc }: any) {
-  const [draft,setDraft] = useState(String(value));
-  const editing = useRef(false);
-  useEffect(()=>{if(!editing.current) setDraft(String(value));},[value]);
-  return (
-    <div className="space-y-2">
-      <div className="flex justify-between items-baseline">
-        <label className="text-sm font-medium">{label}</label>
-        <div className="flex items-center gap-1"><input type="number" aria-label={label+' percentage'} min={min} max={max} step="any" value={draft}
-          onFocus={()=>{editing.current=true;}}
-          onChange={e=>{setDraft(e.target.value);if(e.target.value.trim() && e.target.validity.valid) onChange(e);}}
-          onBlur={()=>{editing.current=false;setDraft(String(value));}}
-          onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
-          className="w-24 text-right font-mono text-xs bg-white/50 px-2 py-1 rounded border border-ink/10" /><span className="font-mono text-xs">%</span></div>
-      </div>
-      <input 
-        type="range" aria-label={label+' slider'} 
-        min={min} 
-        max={max} 
-        step={step} 
-        value={value} 
-        onChange={onChange}
-      />
-      <p className="text-[10px] text-ink/50 font-accent uppercase tracking-wide">{desc}</p>
-    </div>
-  );
-}
-
-function TreeDiagram({ frequencies }: { frequencies: any }) {
-  const { N, haveCondition, dontHaveCondition, truePositives, falseNegatives, falsePositives, trueNegatives } = frequencies;
-  
-  return (
-    <div className="flex flex-col items-center text-sm font-accent w-full">
-      <div className="bg-ink/5 px-4 py-2 rounded-lg border border-ink/10 mb-4">
-        Expected counts per <strong>{N.toLocaleString()}</strong> people
-      </div>
-      
-      <div className="flex w-full justify-between relative before:absolute before:content-[''] before:w-[50%] before:h-4 before:border-t before:border-ink/20 before:top-[-16px] before:left-[25%]">
-        <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-          <div className="text-center mb-4">
-            <div className="font-bold">{formatExpectedCount(haveCondition)}</div>
-            <div className="text-xs text-ink/60">Have it</div>
-          </div>
-          
-          <div className="flex w-full justify-between text-xs relative before:absolute before:content-[''] before:w-[80%] before:h-4 before:border-t before:border-ink/20 before:top-[-16px] before:left-[10%]">
-            <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold text-viz-tp">{formatExpectedCount(truePositives)}</div>
-              <div className="text-[10px] text-ink/50 text-center">Test +<br/>(True Pos)</div>
-            </div>
-            <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold text-viz-fn">{formatExpectedCount(falseNegatives)}</div>
-              <div className="text-[10px] text-ink/50 text-center">Test -<br/>(False Neg)</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-          <div className="text-center mb-4">
-            <div className="font-bold">{formatExpectedCount(dontHaveCondition)}</div>
-            <div className="text-xs text-ink/60">Don't have it</div>
-          </div>
-          
-          <div className="flex w-full justify-between text-xs relative before:absolute before:content-[''] before:w-[80%] before:h-4 before:border-t before:border-ink/20 before:top-[-16px] before:left-[10%]">
-            <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold text-viz-fp">{formatExpectedCount(falsePositives)}</div>
-              <div className="text-[10px] text-ink/50 text-center">Test +<br/>(False Pos)</div>
-            </div>
-            <div className="flex flex-col items-center w-1/2 relative before:absolute before:content-[''] before:w-px before:h-4 before:bg-ink/20 before:top-[-16px]">
-              <div className="font-bold">{formatExpectedCount(trueNegatives)}</div>
-              <div className="text-[10px] text-ink/50 text-center">Test -<br/>(True Neg)</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function IconArray({ iconCounts }: { iconCounts: ReturnType<typeof allocateIconCounts> }) {
-  const dots = 1000;
-  const cols = 25;
-  
-  const tp = iconCounts.truePositives;
-  const fp = iconCounts.falsePositives;
-  const fn = iconCounts.falseNegatives;
-  
-  const types = new Array(dots).fill('tn');
-  for (let i = 0; i < tp; i++) types[i] = 'tp';
-  for (let i = tp; i < tp + fp; i++) types[i] = 'fp';
-  for (let i = tp + fp; i < tp + fp + fn; i++) types[i] = 'fn';
-
-  return (
-    <svg viewBox="0 0 250 400" className="w-full max-w-[200px] h-auto drop-shadow-sm">
-      {types.map((type, i) => {
-        const x = (i % cols) * 10 + 5;
-        const y = Math.floor(i / cols) * 10 + 5;
-        
-        let fill = 'transparent';
-        let stroke = 'rgba(26, 26, 26, 0.15)';
-        
-        if (type === 'tp') { fill = '#1a1a1a'; stroke = '#1a1a1a'; }
-        if (type === 'fp') { fill = '#c84b31'; stroke = '#c84b31'; }
-        if (type === 'fn') { fill = '#8a8a8a'; stroke = '#8a8a8a'; }
-
-        return (
-          <circle 
-            key={i} 
-            cx={x} 
-            cy={y} 
-            r={3.5} 
-            fill={fill} 
-            stroke={stroke}
-            strokeWidth={1}
-            className="transition-all duration-300 ease-in-out"
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-function AiSidebar({ onClose, context }: { onClose: () => void, context: any }) {
-  const [messages, setMessages] = useState<{role: 'user'|'ai', text: string}[]>([
-    { role: 'ai', text: "I can explain the current illustrative numbers. Each question is sent to AI; avoid sensitive information. What would you like to know?" }
-  ]);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const suggestedQuestions = [
-    "Why is the result so surprising?",
-    "What happens if the base rate doubles?",
-    "Explain this like I'm 5 years old."
-  ];
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
-
-  const handleSend = async (text: string) => {
-    if (!text.trim() || isLoading) return;
-
-    const newMessages = [...messages, { role: 'user' as const, text }];
-    setMessages(newMessages);
-    setInput('');
-    setIsLoading(true);
-
-    try {
-      const result=await callAI<{answer:string}>('bayes.explain',{prior:context.prior,sensitivity:context.sensitivity,fpr:context.fpr,question:text});
-      setMessages([...newMessages,{role:'ai',text:result.answer}]);
-    } catch (error) {
-      console.error(error);
-      setMessages([...newMessages, { role: 'ai', text: error instanceof Error ? error.message : 'AI explanation unavailable. The calculator still works.' }]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  return (
-    <motion.div 
-      initial={{ x: '100%', opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      exit={{ x: '100%', opacity: 0 }}
-      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-      role="complementary"
-      aria-label="AI Explainer"
-      className="fixed inset-0 h-dvh w-full xl:relative xl:inset-auto xl:h-screen xl:w-96 xl:shrink-0 bg-white border-l border-ink/10 shadow-2xl z-50 flex flex-col"
-    >
-      <div className="p-4 border-b border-ink/10 flex justify-between items-center bg-bg-warm">
-        <div className="flex items-center gap-2 font-accent font-medium">
-          <Sparkles size={16} className="text-viz-fp" />
-          AI Explainer
-        </div>
-        <button onClick={onClose} aria-label="Close AI Explainer" className="p-2 hover:bg-ink/5 rounded-full transition-colors">
-          <X size={18} />
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((msg, i) => (
-          <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] p-3 rounded-xl text-sm ${msg.role === 'user' ? 'bg-text-ink text-bg-warm rounded-tr-sm' : 'bg-bg-warm border border-ink/10 rounded-tl-sm'}`}>
-              {msg.text}
-            </div>
-          </div>
-        ))}
-        {isLoading && (
-          <div className="flex justify-start">
-            <div className="bg-bg-warm border border-ink/10 p-3 rounded-xl rounded-tl-sm text-sm flex gap-1">
-              <motion.div animate={{ y: [0, -3, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0 }} className="w-1.5 h-1.5 bg-ink/40 rounded-full" />
-              <motion.div animate={{ y: [0, -3, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.2 }} className="w-1.5 h-1.5 bg-ink/40 rounded-full" />
-              <motion.div animate={{ y: [0, -3, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.4 }} className="w-1.5 h-1.5 bg-ink/40 rounded-full" />
-            </div>
-          </div>
-        )}
-        <div ref={messagesEndRef} />
-      </div>
-
-      <div className="p-4 border-t border-ink/10 bg-bg-warm/50">
-        {messages.length === 1 && (
-          <div className="flex flex-wrap gap-2 mb-3">
-            {suggestedQuestions.map((q, i) => (
-              <button 
-                key={i}
-                onClick={() => handleSend(q)}
-                className="text-[11px] font-accent bg-white border border-ink/10 px-2 py-1 rounded-full hover:border-ink/30 transition-colors text-left"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <input 
-            type="text" 
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend(input)}
-            aria-label="Ask the AI Explainer a question"
-            placeholder="Ask a question..."
-            className="flex-1 bg-white border border-ink/20 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-ink transition-colors"
-          />
-          <button 
-            onClick={() => handleSend(input)}
-            aria-label="Send question to AI"
-            disabled={isLoading || !input.trim()}
-            className="bg-text-ink text-bg-warm p-2 rounded-full hover:bg-text-ink/80 disabled:opacity-50 transition-colors shrink-0"
-          >
-            <ChevronRight size={20} />
-          </button>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-function LandingPage({ onStart }: { onStart: () => void }) {
-  return (
-    <motion.div 
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      className="min-h-screen flex flex-col items-center justify-center p-6"
-    >
-      <div className="max-w-3xl w-full mb-6 flex items-center gap-2 text-ink">
-        <Brain size={28} />
-        <span className="font-display text-2xl tracking-wide">The Bayesian Translator</span>
-      </div>
-
-      <div className="bg-white p-8 md:p-12 rounded-3xl border border-ink/10 max-w-3xl w-full shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-        <h1 className="font-display text-4xl md:text-5xl mb-8">Welcome to The Bayesian Translator</h1>
-        
-        <div className="space-y-6 text-ink/80 leading-relaxed">
-          <p>
-            <strong className="text-ink font-semibold">What is this?</strong> Conditional probabilities can be unintuitive. If a test is described as "90% accurate," that alone does not tell us the probability of having a condition given a positive result. That depends on the prior, sensitivity, and false-positive rate. This tool translates confusing probability claims into formats that human brains can actually understand.
-          </p>
-          
-          <p>
-            <strong className="text-ink font-semibold">How it works:</strong> Click <strong>Begin Translation</strong> to enter the laboratory. You can paste a real-world claim, choose a classic scenario (like the Mammogram Paradox), or adjust the sliders manually. The engine will instantly translate the abstract percentages into a step-by-step formula, a natural frequency tree, and a visual icon array.
-          </p>
-          
-          <p>
-            <strong className="text-ink font-semibold">The Goal:</strong> To help you overcome "base rate neglect"—a common cognitive bias where we ignore the underlying rarity of an event. By seeing the math translated into physical dots and whole people, you will build a stronger, more accurate intuition for decision-making under uncertainty.
-          </p>
-        </div>
-
-        <div className="mt-12 flex justify-start">
-          <button 
-            onClick={onStart}
-            className="bg-text-ink text-bg-warm px-8 py-4 rounded-full font-accent uppercase tracking-widest text-sm hover:bg-text-ink/80 transition-colors flex items-center gap-3"
-          >
-            Begin Translation <ArrowRight size={18} />
-          </button>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
