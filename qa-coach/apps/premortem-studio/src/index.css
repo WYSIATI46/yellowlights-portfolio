@@ -11,3 +11,9 @@ body{margin:0;min-width:320px;-webkit-font-smoothing:antialiased}*{box-sizing:bo
 @page{size:auto;margin:13mm}@media print{:root,body{background:#fff!important;color:#252521!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-no-print{display:none!important}.pm-shell{padding:0;max-width:none}.pm-report{padding:0;border:0;box-shadow:none;max-width:none}.pm-report-top{display:block}.pm-report-top h1{font-size:30px}.pm-report-top .pm-lede{font-size:13px}.pm-report-goal,.pm-report-stats,.pm-record-item,.pm-note{break-inside:avoid}.pm-future{break-inside:avoid}.pm-report-section>h2,.pm-future h3{break-after:avoid}.pm-report-section{margin-top:15px;padding-top:12px}.pm-record-item{padding:11px;margin:8px 0}.pm-report-position,.pm-two,.pm-record-trip{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-report-goal p,.pm-record-item p,.pm-future p,.pm-future li{font-size:11px}.pm-record-item h3,.pm-future h3{font-size:14px}.pm-report-goal,.pm-future{padding:12px}.pm-method{font-size:10px}}
 
 @media(max-width:650px){.pm-progress strong{display:none}.pm-progress>div{padding:5px 0 8px}.pm-mobile-stage{display:block;grid-column:1/-1;color:#5e6056;font-size:12px;font-weight:600;line-height:1.45;margin-top:3px}}
+
+/* Keep the red-team heading, provenance, and cards together when they fit on a printed page. */
+@media print {
+  .pm-report-redteam { break-inside: avoid; page-break-inside: avoid; }
+  .pm-report-redteam > .pm-small { break-after: avoid; page-break-after: avoid; }
+}
