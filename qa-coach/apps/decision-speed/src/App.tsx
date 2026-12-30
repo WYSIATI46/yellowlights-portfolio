@@ -1,469 +1,184 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, ArrowLeft, Activity, Brain, Clock, AlertTriangle, Info, Shield, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ChevronLeft, Clock, AlertTriangle, Info, Check, Sparkles, Loader2, Printer, RefreshCw, Gauge, ShieldCheck } from 'lucide-react';
 import { callAI } from './aiClient';
-import { calculateProfile } from './profile.mjs';
+import { DIMENSIONS, LEVELS, APPROACHES, EXAMPLE, EXAMPLE_QUESTIONS, labelFor, validAnswers, validReview, calculateProfile } from './profile.mjs';
 
-type Step = 'intro' | 'input' | 'q0' | 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'calculating' | 'result' | 'override';
+type Stage = 'intro'|'decision'|'assess'|'result'|'override';
+type Review = 'idle'|'loading'|'complete'|'error';
+type Override = {approach:string; reason:string};
+type Ratings = Record<string, number>;
+type Contexts = Record<string, string>;
 
-type Question = {
-  id: string;
-  title: string;
-  description: string;
-  icon: React.ElementType;
-  type: 'scale' | 'choice';
-  options?: { label: string; value: number; description?: string }[];
-  minLabel?: string;
-  maxLabel?: string;
-};
+const stages = ['Define decision','Assess dimensions','Calibration'];
+const primary = 'ds-button ds-primary', secondary = 'ds-button ds-secondary';
+const maxDecision = 2000, maxContext = 850;
+const decisionHint = 'Include the choice, the actual deadline if known, and what is at stake.';
 
-const questions: Question[] = [
-  {
-    id: 'reversibility',
-    title: 'Reversibility',
-    description: 'How easy is it to undo or adjust this decision later?',
-    icon: RefreshCw,
-    type: 'scale',
-    minLabel: 'Very Easy',
-    maxLabel: 'Nearly Impossible',
-  },
-  {
-    id: 'stakes',
-    title: 'Stakes',
-    description: 'What is the magnitude of consequences if this goes wrong?',
-    icon: AlertTriangle,
-    type: 'scale',
-    minLabel: 'Negligible',
-    maxLabel: 'Catastrophic',
-  },
-  {
-    id: 'time',
-    title: 'Time Pressure',
-    description: 'How much time is genuinely available for deliberation?',
-    icon: Clock,
-    type: 'scale',
-    minLabel: 'Minutes/Hours',
-    maxLabel: 'Weeks/Months',
-  },
-  {
-    id: 'info',
-    title: 'Information Availability',
-    description: 'Do you have the key information you need, or is more available?',
-    icon: Info,
-    type: 'choice',
-    options: [
-      { label: 'Yes', value: 1, description: 'I have what I need' },
-      { label: 'Somewhat', value: 3, description: 'Missing some pieces' },
-      { label: 'No', value: 5, description: 'Significant gaps exist' },
-    ]
-  },
-  {
-    id: 'expertise',
-    title: 'Domain Expertise',
-    description: 'How experienced are you with this type of decision?',
-    icon: Shield,
-    type: 'choice',
-    options: [
-      { label: 'Expert', value: 1, description: 'I do this all the time' },
-      { label: 'Intermediate', value: 3, description: 'I have some experience' },
-      { label: 'Novice', value: 5, description: 'This is new territory' },
-    ]
-  },
-  {
-    id: 'emotion',
-    title: 'Emotional Loading',
-    description: 'How emotionally activated are you about this decision right now?',
-    icon: Activity,
-    type: 'choice',
-    options: [
-      { label: 'Low', value: 1, description: 'Calm and detached' },
-      { label: 'Medium', value: 3, description: 'Invested but clear' },
-      { label: 'High', value: 5, description: 'Anxious, triggered, or rushed' },
-    ]
-  }
-];
-
-const ScaleInput = ({ value, onChange, minLabel, maxLabel }: { value?: number, onChange: (v: number) => void, minLabel?: string, maxLabel?: string }) => {
-  return (
-    <div className="w-full space-y-4">      <div className="flex justify-between w-full gap-2">
-        {[1, 2, 3, 4, 5].map((num) => (
-          <button
-            key={num}
-            onClick={() => onChange(num)}
-            className={`flex-1 aspect-square max-h-16 rounded-xl flex items-center justify-center text-xl font-accent transition-all ${
-              value === num 
-                ? 'bg-text-ink text-bg-warm scale-105 shadow-md' 
-                : 'bg-white border border-accent-gray text-text-ink hover:bg-accent-gray/50'
-            }`}
-          >
-            {num}
-          </button>
-        ))}
-      </div>
-      <div className="flex justify-between text-xs font-accent uppercase tracking-wider text-text-ink/60">
-        <span>{minLabel}</span>
-        <span>{maxLabel}</span>
-      </div>
-    </div>
-  );
-};
-
-const SpeedGauge = ({ score }: { score: number }) => {
-  return (
-    <div className="w-full py-8">
-      <div className="relative h-4 bg-accent-gray rounded-full overflow-hidden">
-        <div className="absolute top-0 left-0 h-full w-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 opacity-30"></div>
-        <motion.div 
-          initial={{ width: 0 }}
-          animate={{ width: `${score}%` }}
-          transition={{ duration: 1, ease: "easeOut" }}
-          className="absolute top-0 left-0 h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-600"
-        ></motion.div>
-      </div>
-      <div className="flex justify-between mt-4 text-xs font-accent uppercase tracking-widest text-text-ink/60">
-        <span>Less review</span>
-        <span>More review</span>
-      </div>
-    </div>
-  );
-};
-
-export default function App() {
-  const [step, setStep] = useState<Step>('intro');
-  const [decision, setDecision] = useState('');
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [contexts, setContexts] = useState<Record<string, string>>({});
-  const [overrideReason, setOverrideReason] = useState('');
-  const [profile, setProfile] = useState<any>(null);
-  const [profileSource,setProfileSource] = useState('local');
-  const [aiReview, setAIReview] = useState<string[]>([]);
-  const [loggedOverride, setLoggedOverride] = useState('');
-
-  const fetchProfile = async () => {
-    setStep('calculating');
-    setProfile(calculateProfile(answers));
-    setAIReview([]);
-    try {
-      const payload = {decision, answers:Object.fromEntries(questions.map(q=>[q.id,answers[q.id]])), contexts:Object.fromEntries(questions.map(q=>[q.id,contexts[q.id]||'']))};
-      const result=await callAI<{questions:string[]}>('decision-speed.profile',payload);
-      if (!Array.isArray(result.questions) || result.questions.length < 1 || result.questions.length > 5 || result.questions.some(q => typeof q !== 'string' || !q.trim().endsWith('?') || q.length > 450)) throw new Error('Invalid review');
-      setAIReview(result.questions);
-      setProfileSource('ai');
-    } catch { setProfile(calculateProfile(answers)); setProfileSource('fallback'); }
-    finally { setStep('result'); }
-  };
-
-  const handleAnswer = (id: string, value: number) => {
-    setAnswers(prev => ({ ...prev, [id]: value }));
-  };
-
-  const handleContext = (id: string, value: string) => {
-    setContexts(prev => ({ ...prev, [id]: value }));
-  };
-
-  const renderStep = () => {
-    switch (step) {
-      case 'intro':
-        return (
-          <motion.div 
-            key="intro"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-accent-gray"
-          >
-            <h1 className="font-display text-4xl sm:text-5xl mb-8 text-balance leading-tight">
-              Welcome to Decision Speed Calibrator
-            </h1>
-            
-            <div className="space-y-6 font-sans text-lg text-text-ink/80 mb-10 leading-relaxed">
-              <p>
-                <strong className="text-text-ink font-semibold">What is this?</strong> Most people struggle to match their decision-making process to the stakes of the decision. This tool helps you determine whether a choice calls for fast, intuitive processing or slow, deliberate analysis.
-              </p>
-              <p>
-                <strong className="text-text-ink font-semibold">How it works:</strong> Click <strong className="text-text-ink font-semibold">Start Calibration</strong> to describe your decision. You'll answer a brief 6-question diagnostic assessing reversibility, stakes, time pressure, and emotional loading.
-              </p>
-              <p>
-                <strong className="text-text-ink font-semibold">The Goal:</strong> To prevent both analysis paralysis on simple choices and impulsivity on high-stakes ones. You'll receive a customized speed profile and a recommended framework for your decision.
-              </p>
-            </div>
-
-            <button 
-              onClick={() => setStep('input')}
-              className="bg-text-ink text-bg-warm font-accent px-8 py-4 rounded-full text-lg hover:opacity-90 transition-opacity flex items-center gap-2"
-            >
-              Start Calibration <ArrowRight size={20} />
-            </button>
-          </motion.div>
-        );
-      
-      case 'input':
-        return (
-          <motion.div 
-            key="input"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-accent-gray"
-          >
-            <h2 className="font-display text-3xl mb-4">What decision are you facing?</h2>
-            <p className="font-sans text-text-ink/70 mb-8">Briefly describe the choice you need to make.</p>
-            <textarea 
-              value={decision}
-              maxLength={2000}
-              onChange={(e) => setDecision(e.target.value)}
-              placeholder="e.g., Should I accept the new job offer in Chicago or stay in my current role?"
-              className="w-full h-40 bg-bg-warm border border-accent-gray rounded-2xl p-6 font-sans text-lg focus:outline-none focus:border-text-ink resize-none mb-8"
-            />
-            <div className="flex justify-between">
-              <button onClick={() => setStep('intro')} className="p-4 text-text-ink/60 hover:text-text-ink transition-colors">
-                <ArrowLeft size={24} />
-              </button>
-              <button 
-                disabled={!decision.trim()}
-                onClick={() => setStep('q0')}
-                className="bg-text-ink text-bg-warm font-accent px-8 py-4 rounded-full disabled:opacity-50 transition-opacity flex items-center gap-2"
-              >
-                Continue <ArrowRight size={20} />
-              </button>
-            </div>
-          </motion.div>
-        );
-
-      case 'calculating':
-        return (
-          <motion.div 
-            key="calculating"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="bg-white rounded-3xl p-12 shadow-sm border border-accent-gray flex flex-col items-center justify-center py-20 text-center"
-          >
-            <motion.div 
-              animate={{ rotate: 360 }} 
-              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-              className="w-16 h-16 border-4 border-accent-gray border-t-text-ink rounded-full mb-8"
-            />
-            <h2 className="font-display text-2xl mb-2">Analyzing Decision Profile...</h2>
-            <p className="font-sans text-text-ink/60">Calibrating reversibility and stakes</p>
-          </motion.div>
-        );
-
-      case 'result':
-        if (!profile) return null;
-        return (
-          <motion.div 
-            key="result"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-accent-gray"
-          >
-            <div className="font-accent text-sm tracking-widest uppercase text-text-ink/60 mb-8">
-              Decision Profile
-            </div>
-            <p className="text-sm text-text-ink/70 mb-4">{profileSource === 'ai' ? 'Built-in deliberation rubric with optional AI context review. Illustrative, not a validated assessment.' : profileSource === 'fallback' ? 'AI review unavailable. The built-in rubric still works. Illustrative, not validated.' : 'Built-in deliberation rubric (no AI). Illustrative, not validated.'}</p>
-            
-            <h2 className="font-display text-4xl mb-6 text-balance">{profile.title}</h2>
-            
-            <SpeedGauge score={profile.score} />
-
-            <div className="bg-bg-warm rounded-2xl p-6 my-8 border border-accent-gray">
-              <p className="font-sans text-lg leading-relaxed mb-6">
-                {profile.description}
-              </p>
-              {profile.warning && (
-                <div className="flex gap-3 items-start bg-rose-500/10 text-rose-700 p-4 rounded-xl mb-6">
-                  <AlertTriangle size={20} className="shrink-0 mt-0.5" />
-                  <p className="font-sans text-sm leading-relaxed">{profile.warning}</p>
-                </div>
-              )}
-              <div className="border-t border-accent-gray pt-6">
-                <div className="font-accent text-xs tracking-widest uppercase text-text-ink/60 mb-3">
-                  Suggested technique
-                </div>
-                <p className="font-accent text-lg">{profile.tool}</p>
-              </div>
-            </div>
-
-            {aiReview.length > 0 && <section className="border border-accent-gray rounded-2xl p-6 mb-6"><h3 className="font-display text-2xl mb-3">AI context review</h3><p className="text-sm text-text-ink/60 mb-3">Questions to explore, not a reassessment of the rubric or verified advice.</p><ul className="list-disc pl-5 space-y-3">{aiReview.map(q=><li key={q}>{q}</li>)}</ul></section>}
-            {loggedOverride && <section className="border border-accent-gray rounded-2xl p-5 mb-6"><h3 className="font-medium">Your reason for overriding</h3><p className="mt-2 whitespace-pre-line">{loggedOverride}</p><p className="text-xs opacity-60 mt-2">Recorded for this session only.</p></section>}
-            <div className="flex flex-col sm:flex-row gap-4 justify-between items-center pt-4">
-              <button 
-                onClick={() => setStep('override')}
-                className="text-text-ink/60 hover:text-text-ink font-sans text-sm underline underline-offset-4"
-              >
-                I disagree with this speed
-              </button>
-              <button 
-                onClick={() => {
-                  setStep('intro');
-                  setAnswers({});
-                  setContexts({});
-                  setDecision('');
-                  setProfile(null);
-                  setOverrideReason('');
-                  setLoggedOverride('');
-                  setAIReview([]);
-                  setProfileSource('local');
-                }}
-                className="font-accent px-6 py-3 rounded-full border border-accent-gray hover:bg-bg-warm transition-colors"
-              >
-                Start Over
-              </button>
-            </div>
-          </motion.div>
-        );
-
-      case 'override':
-        return (
-          <motion.div 
-            key="override"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-accent-gray"
-          >
-            <div className="w-12 h-12 bg-bg-warm rounded-xl flex items-center justify-center text-text-ink mb-8">
-              <Info size={24} />
-            </div>
-            <h2 className="font-display text-3xl mb-4">Override Awareness</h2>
-            <p className="font-sans text-lg text-text-ink/80 mb-8">
-              It's completely fine to override the recommendation. But before you do, what makes you think a different speed is appropriate?
-            </p>
-            <textarea 
-              value={overrideReason}
-              onChange={(e) => setOverrideReason(e.target.value)}
-              placeholder="e.g., I know the stakes are high, but I've already been thinking about this for months..."
-              className="w-full h-40 bg-bg-warm border border-accent-gray rounded-2xl p-6 font-sans text-lg focus:outline-none focus:border-text-ink resize-none mb-8"
-            />
-            <div className="flex justify-between">
-              <button onClick={() => setStep('result')} className="p-4 text-text-ink/60 hover:text-text-ink transition-colors">
-                <ArrowLeft size={24} />
-              </button>
-              <button 
-                disabled={!overrideReason.trim()}
-                onClick={() => {
-                  setLoggedOverride(overrideReason.trim());
-                  setStep('result');
-                }}
-                className="bg-text-ink text-bg-warm font-accent px-8 py-4 rounded-full disabled:opacity-50 transition-opacity flex items-center gap-2"
-              >
-                Acknowledge <ArrowRight size={20} />
-              </button>
-            </div>
-          </motion.div>
-        );
-
-      default:
-        if (step.startsWith('q')) {
-          const currentQIndex = parseInt(step.replace('q', ''));
-          const q = questions[currentQIndex];
-          if (!q) return null;
-
-          return (
-            <motion.div 
-              key={step}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-accent-gray"
-            >
-              <div className="flex items-center gap-4 mb-8">
-                <div className="w-12 h-12 bg-bg-warm rounded-xl flex items-center justify-center text-text-ink">
-                  <q.icon size={24} />
-                </div>
-                <div className="font-accent text-sm tracking-widest uppercase text-text-ink/60">
-                  Dimension {currentQIndex + 1} of {questions.length}
-                </div>
-              </div>
-              
-              <h2 className="font-display text-3xl mb-4">{q.title}</h2>
-              <p className="font-sans text-lg text-text-ink/80 mb-10">{q.description}</p>
-
-              {q.type === 'scale' ? (
-                <ScaleInput 
-                  value={answers[q.id]} 
-                  onChange={(v) => handleAnswer(q.id, v)} 
-                  minLabel={q.minLabel} 
-                  maxLabel={q.maxLabel} 
-                />
-              ) : (
-                <div className="space-y-3">
-                  {q.options?.map(opt => (
-                    <button
-                      key={opt.value}
-                      onClick={() => handleAnswer(q.id, opt.value)}
-                      className={`w-full text-left p-5 rounded-2xl border transition-all flex flex-col gap-1 ${
-                        answers[q.id] === opt.value
-                          ? 'bg-text-ink text-bg-warm border-text-ink'
-                          : 'bg-white border-accent-gray text-text-ink hover:bg-bg-warm'
-                      }`}
-                    >
-                      <span className="font-accent text-lg">{opt.label}</span>
-                      <span className={`font-sans text-sm ${answers[q.id] === opt.value ? 'text-bg-warm/80' : 'text-text-ink/60'}`}>
-                        {opt.description}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-8">
-                <label className="block font-sans text-sm text-text-ink/70 mb-3">
-                  Additional context (optional)
-                </label>
-                <textarea
-                  value={contexts[q.id] || ''}
-                  maxLength={850}
-                  onChange={(e) => handleContext(q.id, e.target.value)}
-                  placeholder="Any specific details about this dimension?"
-                  className="w-full h-24 bg-bg-warm border border-accent-gray rounded-xl p-4 font-sans text-base focus:outline-none focus:border-text-ink resize-none"
-                />
-              </div>
-
-              {currentQIndex === questions.length - 1 && <div className="mt-6 space-y-2"><p className="text-sm text-text-ink/70">AI analysis sends your decision, ratings, and context to our AI provider. Avoid confidential or identifying information.</p><button type="button" disabled={!answers[q.id]} onClick={()=>{setProfile(calculateProfile(answers));setAIReview([]);setProfileSource('local');setStep('result');}} className="underline text-sm disabled:opacity-50">Use built-in scoring instead</button></div>}
-              <div className="flex justify-between mt-12">
-                <button 
-                  onClick={() => setStep(currentQIndex === 0 ? 'input' : `q${currentQIndex - 1}` as Step)} 
-                  className="p-4 text-text-ink/60 hover:text-text-ink transition-colors"
-                >
-                  <ArrowLeft size={24} />
-                </button>
-                <button 
-                  disabled={!answers[q.id]}
-                  onClick={() => {
-                    if (currentQIndex === questions.length - 1) {
-                      void fetchProfile();
-                    } else {
-                      setStep(`q${currentQIndex + 1}` as Step);
-                    }
-                  }}
-                  className="bg-text-ink text-bg-warm font-accent px-8 py-4 rounded-full disabled:opacity-50 transition-opacity flex items-center gap-2"
-                >
-                  {currentQIndex === questions.length - 1 ? 'AI Analysis' : 'Next'} <ArrowRight size={20} />
-                </button>
-              </div>
-            </motion.div>
-          );
-        }
-        return null;
-    }
-  };
-
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-2xl">
-        <div className="flex items-center gap-3 mb-6 text-text-ink px-2">
-          <Brain size={28} />
-          <span className="font-display text-2xl tracking-wide">Decision Speed Calibrator</span>
-        </div>
-        <AnimatePresence mode="wait">
-          {renderStep()}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
+function Notice({children, tone='neutral'}:{children:ReactNode,tone?:'neutral'|'warning'}) {
+  const Icon=tone==='warning'?AlertTriangle:Info;
+  return <div className={'ds-notice '+tone}><Icon size={19} aria-hidden="true"/><div>{children}</div></div>;
+}
+function ReviewScale({level}:{level:number}) {
+  return <div className="ds-scale" aria-label={'Review warranted: '+LEVELS[level]}>
+    {LEVELS.map((label,i)=><div className={'ds-segment '+(i===level?'active':'')} key={label}>
+      <div className="ds-track">{i===level&&<span><Check size={15}/></span>}</div>
+      <div className="ds-segment-label">{label}</div>
+    </div>)}
+  </div>;
 }
 
+export default function App() {
+  const [stage,setStage] = useState<Stage>('intro');
+  const [question,setQuestion] = useState(0);
+  const [decision,setDecision] = useState('');
+  const [answers,setAnswers] = useState<Ratings>({});
+  const [contexts,setContexts] = useState<Contexts>({});
+  const [fictional,setFictional] = useState(false);
+  const [review,setReview] = useState<Review>('idle');
+  const [aiQuestions,setAIQuestions] = useState<string[]>([]);
+  const [reviewError,setReviewError] = useState('');
+  const [override,setOverride] = useState<Override|null>(null);
+  const [chosen,setChosen] = useState('');
+  const [reason,setReason] = useState('');
+  const [recordDate,setRecordDate] = useState('');
+  const [editing,setEditing] = useState(false);
+  const request = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previous = useRef('');
+  const complete = validAnswers(answers);
+  const count = DIMENSIONS.filter(d=>!!answers[d.id]).length;
+  const q = DIMENSIONS[question];
+  const profile = complete ? calculateProfile(answers) : null;
+  const stageIndex = stage==='decision'?0:stage==='assess'?1:2;
 
+  useEffect(()=>{
+    const key=stage+(stage==='assess'?question:'');
+    if(previous.current && previous.current!==key) {
+      window.scrollTo({top:0,behavior:'instant'});
+      heading.current?.focus({preventScroll:true});
+    }
+    previous.current=key;
+  },[stage,question]);
+
+  function invalidate() {
+    request.current++;
+    setReview('idle');setAIQuestions([]);setReviewError('');setOverride(null);setChosen('');setReason('');setRecordDate('');
+    setFictional(false);
+  }
+  function reset(target:Stage='intro') {
+    invalidate();setDecision('');setAnswers({});setContexts({});setQuestion(0);setEditing(false);setStage(target);
+  }
+  function startExample() {
+    invalidate();
+    setDecision(EXAMPLE.decision);setAnswers({...EXAMPLE.answers});setContexts({...EXAMPLE.contexts});
+    setFictional(true);setQuestion(0);setRecordDate(new Date().toLocaleDateString());setEditing(false);setStage('result');
+  }
+  function showResult(){
+    if(!complete || !decision.trim())return;
+    if(!recordDate) setRecordDate(new Date().toLocaleDateString());
+    setEditing(false);setStage('result');
+  }
+  function editDimension(index:number) {
+    setEditing(stage==='result'||editing);setQuestion(index);setStage('assess');
+  }
+  function changeDecision(value:string) {
+    if(decision!==value){invalidate();setDecision(value);}
+  }
+  function changeRating(id:string,value:number) {
+    if(answers[id]!==value){invalidate();setAnswers(a=>({...a,[id]:value}));}
+  }
+  function changeContext(id:string,value:string){
+    if((contexts[id]||'')!==value){invalidate();setContexts(c=>({...c,[id]:value}));}
+  }
+  async function getReview(){
+    if(!complete||review==='loading'||fictional||!decision.trim())return;
+    const id=++request.current;
+    setReview('loading');setAIQuestions([]);setReviewError('');
+    try{
+      const payload={decision:decision.trim(),answers:Object.fromEntries(DIMENSIONS.map(d=>[d.id,answers[d.id]])),contexts:Object.fromEntries(DIMENSIONS.map(d=>[d.id,(contexts[d.id]||'').trim()]))};
+      const result=await callAI<{questions:string[]}>('decision-speed.profile',payload);
+      if(!validReview(result))throw new Error('Invalid review');
+      if(id===request.current){setAIQuestions(result.questions.map(q=>q.trim()));setReview('complete');}
+    }catch(error){if(id===request.current){setReview('error');setReviewError(error instanceof Error && error.message!=='Invalid review'?error.message:'AI returned an incomplete review.');}}
+  }
+  function openOverride(){
+    if(!profile)return;
+    setChosen(override?.approach||'');setReason(override?.reason||'');setStage('override');
+  }
+  function saveOverride(){
+    if(!profile||!APPROACHES.includes(chosen)||chosen===profile.approach||!reason.trim())return;
+    setOverride({approach:chosen,reason:reason.trim()});setStage('result');
+  }
+  function sidebar(){
+    return <aside className="ds-sidebar" aria-label="Calibration context">
+      <div className="ds-side-section"><div className="ds-eyebrow">Your decision</div>{decision.trim().length>280?<><p className="ds-wrap">{decision.trim().slice(0,280)}…</p><details className="ds-side-details"><summary>Full decision</summary><p className="ds-wrap">{decision.trim()}</p></details></>:<p className="ds-wrap">{decision.trim()||'Not yet defined'}</p>}{fictional&&<span className="ds-tag">Fictional example</span>}</div>
+      <div className="ds-side-section"><div className="ds-row"><span className="ds-eyebrow">Dimensions assessed</span><strong>{count} of 6</strong></div><div className="ds-progress" role="progressbar" aria-label="Dimensions assessed" aria-valuemin={0} aria-valuemax={6} aria-valuenow={count}><span style={{width:(count/6*100)+'%'}}/></div>
+        <div className="ds-dimension-list">{DIMENSIONS.map((d,i)=><button type="button" key={d.id} className={'ds-side-item '+(stage==='assess'&&i===question?'current':'')} disabled={!decision.trim()||(!answers[d.id]&&i!==question)} onClick={()=>editDimension(i)} aria-current={stage==='assess'&&i===question?'step':undefined}><span className="ds-side-icon">{answers[d.id]?<Check size={14}/>:i+1}</span><span><strong>{d.title}</strong><small>{answers[d.id]?labelFor(d.id,answers[d.id]):'Not yet rated'}</small></span></button>)}</div>
+      </div>
+      <p className="ds-small">Review effort and available time are evaluated separately. More analysis is not always better.</p>
+    </aside>;
+  }
+
+  return <main className="ds-shell">
+    <header className="ds-header ds-no-print"><div className="ds-brand"><Gauge size={25} strokeWidth={1.6}/><span>Decision Speed Calibrator</span></div>{stage!=='intro'&&<button className="ds-text-button" onClick={()=>reset()}><RefreshCw size={15}/> Start over</button>}</header>
+    {stage==='intro'?<section className="ds-card ds-intro">
+      <div className="ds-intro-copy"><span className="ds-eyebrow">Judgment under uncertainty</span><h1 ref={heading} tabIndex={-1}>How much thinking does this decision deserve?</h1>
+      <p className="ds-lede">Match the depth of your deliberation to the consequences, evidence, and time you actually have. Avoid both rushing consequential choices and overthinking reversible ones.</p>
+      <div className="ds-actions"><button className={primary} onClick={()=>reset('decision')}>Start calibration <ArrowRight size={18}/></button><button className={secondary} onClick={startExample}>Try fictional example <ArrowRight size={17}/></button></div></div>
+      <div className="ds-intro-grid">
+        <div><Gauge size={23}/><h3>Assess the choice</h3><p>Rate six dimensions, from reversibility to emotional activation.</p></div>
+        <div><Clock size={23}/><h3>Match effort to time</h3><p>See what level of review is warranted and adapt it to your deadline.</p></div>
+        <div><ShieldCheck size={23}/><h3>Choose your next step</h3><p>Get practical checks, optional AI questions and a shareable decision record.</p></div>
+      </div><p className="ds-small">The calibration is a transparent decision aid, not a validated assessment or prediction of decision quality. The fictional example uses no live AI.</p>
+    </section>:<>
+      <nav className="ds-stages ds-no-print" aria-label="Calibration stages">{stages.map((label,i)=><button type="button" key={label} disabled={i>stageIndex||i===stageIndex} aria-current={i===stageIndex?'step':undefined} className={i===stageIndex?'active':i<stageIndex?'done':''} onClick={()=>{if(i===0){setEditing(stageIndex===2);setStage('decision');}else if(i===1){setEditing(stageIndex===2);setQuestion(0);setStage('assess');}}}><span>{i<stageIndex?<Check size={15}/>:i+1}</span>{label}</button>)}</nav>
+      {stage==='decision'&&<div className="ds-layout"><section className="ds-card">
+        <h1 ref={heading} tabIndex={-1}>Define the decision</h1><p className="ds-lede">Describe the specific choice you need to make. {decisionHint}</p>
+        <label className="ds-label" htmlFor="decision">What decision are you facing?</label><textarea id="decision" rows={6} maxLength={maxDecision} value={decision} onChange={e=>changeDecision(e.target.value)} placeholder="e.g., Should our team commit to the new platform now or run a pilot first?"/><div className="ds-count">{decision.length.toLocaleString()} / {maxDecision.toLocaleString()}</div>
+        <div className="ds-nav"><button className="ds-text-button" onClick={()=>editing&&complete&&decision.trim()?showResult():setStage('intro')}><ChevronLeft size={18}/> Back</button><button className={primary} disabled={!decision.trim()} onClick={()=>{setQuestion(0);setStage('assess');}}>Assess dimensions <ArrowRight size={18}/></button></div>
+      </section>{sidebar()}</div>}
+      {stage==='assess'&&<div className="ds-layout"><section className="ds-card">
+        <div className="ds-row ds-question-meta"><span className="ds-eyebrow">Dimension {question+1} of 6</span><span className="ds-small">{count} answered</span></div>
+        <h1 ref={heading} tabIndex={-1}>{q.title}</h1><p className="ds-lede">{q.prompt}</p>
+        <div role="group" aria-label={q.title} className="ds-options">{q.options.map((option,i)=>option&&<button type="button" className={'ds-option '+(answers[q.id]===i+1?'selected':'')} key={i} aria-pressed={answers[q.id]===i+1} onClick={()=>changeRating(q.id,i+1)}><span className="ds-option-indicator">{answers[q.id]===i+1?<Check size={16}/>:<span/>}</span><span><strong>{option[0]}</strong><small>{option[1]}</small></span></button>)}</div>
+        <label className="ds-label ds-context-label" htmlFor="context">Additional context <span>(optional)</span></label><textarea id="context" rows={3} maxLength={maxContext} value={contexts[q.id]||''} onChange={e=>changeContext(q.id,e.target.value)} placeholder="What explains this rating?"/><div className="ds-count">{(contexts[q.id]||'').length} / {maxContext}</div>
+        <div className="ds-nav"><button className="ds-text-button" onClick={()=>question===0?setStage('decision'):setQuestion(question-1)}><ChevronLeft size={18}/> Back</button><div className="ds-actions">{complete&&question<5&&<button className={secondary} onClick={showResult}>View calibration</button>}<button className={primary} disabled={!answers[q.id]||(question===5&&!complete)} onClick={()=>question===5?showResult():setQuestion(question+1)}>{question===5?'View calibration':'Next dimension'} <ArrowRight size={17}/></button></div></div>
+      </section>{sidebar()}</div>}
+      {stage==='result'&&profile&&<article className="ds-card ds-result" aria-label="Decision speed record">
+        <div className="ds-result-top"><div><div className="ds-eyebrow">Decision speed calibration</div><h1 ref={heading} tabIndex={-1}>{profile.title}</h1><p className="ds-lede ds-wrap">{decision}</p></div><div className="ds-record-meta">{fictional&&<span className="ds-tag">Fictional example</span>}<span>{recordDate}</span></div></div>
+        <div className="ds-summary-grid">
+          <section className="ds-subcard"><div className="ds-eyebrow"><Gauge size={17}/> Review warranted</div><h2>{LEVELS[profile.level]}</h2><ReviewScale level={profile.level}/><p className="ds-small">Based on consequences, reversibility, evidence gaps and familiarity.</p></section>
+          <section className="ds-subcard"><div className="ds-eyebrow"><Clock size={17}/> Time available</div><h2>{profile.timeLabel}</h2><p>{profile.urgent?'A compressed deadline calls for prioritization, not necessarily less care.':'Use the time available only where further analysis could change the action.'}</p><div className="ds-time-strip" aria-hidden="true">{[1,2,3,4,5].map(i=><span key={i} className={i<=answers.time?'filled':''}/>)}</div><div className="ds-row ds-small"><span>Short deadline</span><span>Longer window</span></div></section>
+        </div>
+        <div className="ds-guidance"><h2>Recommended approach</h2><p>{profile.description}</p>{profile.warnings.map(w=><Notice key={w} tone="warning">{w}</Notice>)}<h3>Before committing</h3><ol className="ds-checklist">{profile.steps.map((s,i)=><li key={s}><span>{i+1}</span>{s}</li>)}</ol><div className="ds-technique"><strong>Suggested technique</strong><span>{profile.tool}</span></div></div>
+        <section className="ds-section"><div className="ds-row ds-section-heading"><h2>What drove this calibration?</h2><button className="ds-text-button ds-no-print" onClick={()=>editDimension(0)}>Review ratings <ArrowRight size={15}/></button></div>
+          <div className="ds-factor-grid">{DIMENSIONS.map((d,i)=><div className="ds-factor" key={d.id}><div className="ds-row"><strong>{d.title}</strong><button className="ds-text-button ds-no-print" onClick={()=>editDimension(i)} aria-label={'Edit '+d.title}>Edit</button></div><div className="ds-rating"><span>{labelFor(d.id,answers[d.id])}</span><div className="ds-rating-dots" aria-hidden="true">{[1,2,3,4,5].map(n=><span key={n} className={n<=answers[d.id]?'filled':''}/>)}</div></div>{contexts[d.id]?.trim()&&<p className="ds-small ds-wrap">{contexts[d.id]}</p>}</div>)}</div>
+          <ul className="ds-drivers">{profile.drivers.map(d=><li key={d.id}>{d.text}</li>)}</ul>
+          <details className="ds-method"><summary>How the review level is calculated</summary><div><p>Illustrative rubric, not a validated psychometric scale. The four review ratings are summed and mapped from 0 to 100: (sum − 4) ÷ 16 × 100. The base here is {profile.base.toFixed(1)}. High stakes or difficult reversal set a minimum of 60; severe stakes or nearly impossible reversal set a minimum of 80; large information or expertise gaps set a minimum of 35.</p><p>Adjusted rubric score: {profile.score.toFixed(1)}. Review bands: 0–&lt;25 quick, 25–&lt;50 focused, 50–&lt;75 structured, 75–100 thorough. Time and emotion influence the recommended approach and cautions, not the score. The score is not a probability, prescription or measure of ability.</p></div></details>
+        </section>
+        <section className="ds-section ds-ai"><div className="ds-row ds-section-heading"><h2><Sparkles size={21}/> Context review</h2>{fictional&&<span className="ds-tag">Illustrative questions</span>}{!fictional&&review==='complete'&&<span className="ds-tag">AI-generated questions</span>}</div>
+          <p className="ds-small">Consider questions that could change your decision, deadline, or safeguards. These are not new evidence and do not change the rubric.</p>
+          {(fictional||review==='complete')?<ul className="ds-review">{(fictional?EXAMPLE_QUESTIONS:aiQuestions).map(x=><li key={x}>{x}</li>)}</ul>:<div className="ds-no-print">
+            {review==='error'&&<Notice tone="warning">{reviewError||'AI review is unavailable.'} Your calibration is unaffected.</Notice>}
+            <p className="ds-small">Optional AI review sends your decision, ratings and context to the AI provider. Avoid confidential or identifying details. The calibration above works without AI.</p>
+            <button className={secondary} disabled={review==='loading'} onClick={getReview}>{review==='loading'?<><Loader2 className="ds-spin" size={17}/> Generating questions…</>:<><Sparkles size={17}/>{review==='error'?'Retry AI context review':'Generate AI context review'}</>}</button>
+            <div role="status" className="ds-sr-only">{review==='loading'?'AI context review in progress':review==='error'?'AI review unavailable':''}</div>
+          </div>}
+          {!fictional&&review!=='complete'&&<p className="ds-print-only ds-small">No AI review included.</p>}
+        </section>
+        <section className="ds-section ds-override"><div className="ds-row ds-section-heading"><h2>Your judgment</h2><button className="ds-text-button ds-no-print" onClick={openOverride}>{override?'Edit override':'Choose a different approach'} <ArrowRight size={15}/></button></div>
+          {override?<><p><strong>Chosen approach:</strong> {override.approach}</p><p className="ds-wrap">{override.reason}</p><p className="ds-small">The original calibration is retained. This records your reasoning, not a revised rubric score.</p><button className="ds-text-button ds-no-print" onClick={()=>{setOverride(null);setChosen('');setReason('');}}>Remove override</button></>:<p className="ds-small">You can choose a different pace when context or constraints warrant it. Record why so you can revisit that judgment later.</p>}
+        </section>
+        <p className="ds-footnote">Illustrative decision aid based on your self-reported ratings, not a validated assessment or substitute for relevant expertise. Do not use it to delay urgent safety-critical action.</p>
+        <div className="ds-nav ds-no-print"><button className={secondary} onClick={()=>editDimension(0)}><ChevronLeft size={17}/> Review ratings</button><button className={primary} onClick={()=>window.print()}><Printer size={17}/> Print / save PDF</button></div>
+      </article>}
+      {stage==='override'&&profile&&<div className="ds-layout"><section className="ds-card">
+        <h1 ref={heading} tabIndex={-1}>Record your chosen approach</h1><p className="ds-lede">The rubric suggests <strong>{profile.approach.toLowerCase()}</strong>. You may have other context that changes how much time or effort you should spend.</p>
+        {profile.warnings.map(w=><Notice key={w} tone="warning">{w}</Notice>)}
+        <div role="group" aria-label="Choose your approach" className="ds-options">{APPROACHES.filter(a=>a!==profile.approach).map(a=><button type="button" key={a} className={'ds-option compact '+(chosen===a?'selected':'')} aria-pressed={chosen===a} onClick={()=>setChosen(a)}><span className="ds-option-indicator">{chosen===a?<Check size={16}/>:<span/>}</span><strong>{a}</strong></button>)}</div>
+        <label className="ds-label ds-context-label" htmlFor="reason">Why is this approach more appropriate?</label><textarea id="reason" rows={4} maxLength={maxDecision} value={reason} placeholder="Describe the trade-off, constraint or evidence that justifies a different pace." onChange={e=>setReason(e.target.value)}/><div className="ds-count">{reason.length} / {maxDecision}</div>
+        <div className="ds-nav"><button className="ds-text-button" onClick={()=>setStage('result')}><ChevronLeft size={18}/> Cancel</button><button className={primary} disabled={!chosen||!reason.trim()} onClick={saveOverride}>Record my judgment <Check size={18}/></button></div>
+      </section>{sidebar()}</div>}
+    </>}
+  </main>;
+}
