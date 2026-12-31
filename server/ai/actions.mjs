@@ -89,7 +89,7 @@ export const actions=Object.freeze({
   },
   'intuition.scenarios': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
-    system:prompt('Generate exactly 3 distinct fictional forecasting thought experiments in the given domain. Each question must clearly state the hypothetical setting, measurable binary outcome, and time horizon relative to the imagined start (not real dates); no claim of actual current facts, live sources or actual historical trends. AI estimate is illustrative and uncalibrated. Return aiEstimate as an integer percentage from 0 to 100: for example, 35 for 35%, never 0.35. Choose aiReasoningType from the allowed short labels according to the approach described in the rationale. Give three distinct short reasons supporting and three against, each under 20 words; two or three short, distinct phrases for human perspective factors and AI perspective factors (at most 20 words each). Keep the overall rationale under 40 words. Do not estimate numerical weights for reasons.'),
+    system:prompt('Generate exactly 3 distinct fictional forecasting thought experiments in the given domain. Each question must clearly state the hypothetical setting, 2–4 concrete fictional facts shared with the human (including a relevant comparison rate if useful), a measurable yes/no outcome, and a deadline relative to the imagined start (not real dates). Estimate the event using only the facts visible in the question and explicitly stated assumptions. Do not invent additional case facts, cite real-world statistics, claim current facts, live sources, actual historical trends, or imply either humans or AI are inherently more accurate. The AI estimate is illustrative and uncalibrated. Return aiEstimate as an integer percentage from 0 to 100: for example, 35 for 35%, never 0.35. Choose aiReasoningType from the allowed short labels according to the approach described in the rationale. Give three distinct short reasons supporting and three against, each under 20 words; two or three short, distinct questions about missing contextual evidence in humanFactors and about assumptions or methodological checks in aiFactors (at most 20 words each; both are useful to humans and AI, not inherent comparative advantages). Keep the overall rationale under 40 words. Do not estimate numerical weights for reasons.'),
     schema:obj({questions:arr(forecastQuestion)}),diagnose:forecastDiagnostics,output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===3&&r.questions.every(forecastValid)&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===3,
   },
   'judgment.practice': {
@@ -209,4 +209,5 @@ export const actions=Object.freeze({
     output:r=>keys(r,['questions'])&&texts(r.questions,1,5,450)&&r.questions.every(q=>q.trim().endsWith('?')),
   },
 });
+
 
