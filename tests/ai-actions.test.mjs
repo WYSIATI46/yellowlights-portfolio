@@ -117,3 +117,13 @@ test('Judgment coaching receives only topic and practice focus, not quantitative
  assert.equal(action.output({lesson:'Use independent sources to check your estimates.'}),true);
  assert.equal(action.output({lesson:'Your true-outcome frequency was 70%.'}),false);
 });
+
+test('Judgment safely trims a small overrun only after validating every distinct question',async()=>{
+ const extras=[...quiz,...[10,11].map(i=>({...quiz[0],text:'Practice statement '+i}))];
+ for(const list of [extras.slice(0,11),extras]){
+  const h=harness({questions:list});const res=await h.handle(req('judgment.practice',{domain:'Science'}));assert.equal(res.status,200);assert.deepEqual(await res.json(),{questions:quiz});assert.equal(h.calls.length,2);
+ }
+ for(const list of [[...extras,{...quiz[0],text:'Thirteenth statement'}],[...quiz,quiz[0]],[...quiz,{...quiz[0],text:'Bad extra',isTrue:'false'}]]){
+  const h=harness({questions:list});assert.equal((await h.handle(req('judgment.practice',{domain:'Science'}))).status,502);
+ }
+});

@@ -95,7 +95,7 @@ export const actions=Object.freeze({
   'judgment.practice': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
     system:prompt('Propose exactly ten distinct stable factual true/false practice statements in this topic, mixing true and false examples, no recent events or individual predictions. Assign Easy, Medium or Hard. Keep statements under 35 words and explanations under 45 words. Answers are unverified suggestions; avoid fabricated citations or numerical uncertainty claims. They must be independently confirmed before scoring.'),
-    schema:obj({questions:arr(quizQuestion)}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===10&&r.questions.every((q,i)=>keys(q,['text','isTrue','aiReasoning','difficulty'])&&text(q.text,350)&&typeof q.isTrue==='boolean'&&text(q.aiReasoning,500)&&['Easy','Medium','Hard'].includes(q.difficulty))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===10,
+    schema:obj({questions:{...arr(quizQuestion),description:'Exactly ten distinct questions; stop after the tenth.'}}),output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length>=10&&r.questions.length<=12&&r.questions.every((q,i)=>keys(q,['text','isTrue','aiReasoning','difficulty'])&&text(q.text,350)&&typeof q.isTrue==='boolean'&&text(q.aiReasoning,500)&&['Easy','Medium','Hard'].includes(q.difficulty))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===r.questions.length,
   },
   'judgment.lesson': {
     maxTokens:500, validate:d=>keys(d,['domain','focus'])&&text(d.domain,160)&&['confidence_variation','evidence_calibration'].includes(d.focus),

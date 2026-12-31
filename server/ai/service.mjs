@@ -232,6 +232,8 @@ async function review(action, input, cfg, fetcher, telemetry) {
     if (blocks.length !== 1) { telemetry.responseIssue = 'unexpected_text_blocks'; throw new Error('invalid'); }
     const parsed = JSON.parse(blocks[0].text);
     if (!spec.output(parsed, input)) { telemetry.responseIssue = 'contract_validation'; if(action === 'judgment.practice' && Array.isArray(parsed?.questions)) telemetry.questionCount = parsed.questions.length; if(spec.diagnose) Object.assign(telemetry,spec.diagnose(parsed)); throw new Error('invalid'); }
+    // Reject malformed or duplicate items first; harmless extras in a valid judgment set are discarded.
+    if (action === 'judgment.practice') return { questions: parsed.questions.slice(0, 10) };
     return action === ACTION ? { questions: parsed.questions.map(q => q.trim()) } : parsed;
   } catch { telemetry.responseIssue ??= 'invalid_json_or_message'; throw new ServiceError(502, 'bad_response', 'AI review returned an incomplete result. Please try again.'); }
 }
