@@ -78,8 +78,8 @@ export default function App(){
   async function nextScenario(){
     if(busyRef.current||!topic||topic.length>160)return;
     if(questions.length&&index===0){setStep(1);return;}
-    if(example){openQuestions([{...EXAMPLE}]);return;}
-    if(mode==='practice'&&preset){openQuestions([{...preset}]);return;}
+    if(example){openQuestions([{...EXAMPLE,source:'illustrative'}]);return;}
+    if(mode==='practice'&&preset){openQuestions([{...preset,source:'illustrative'}]);return;}
     if(mode!=='live')return;
     busyRef.current=true;setBusy(true);setError('');const token=++requestId.current;
     try{
