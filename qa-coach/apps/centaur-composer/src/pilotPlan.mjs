@@ -33,9 +33,9 @@ export function scanWorkflow(workflow) {
   return risks;
 }
 
-export function makePilotPlan({ taskName, stakes, reversibility, frequency, capabilities, workflow, risks, appliedMitigations, success, stop }) {
+export function makePilotPlan({ taskName, stakes, reversibility, frequency, capabilities, workflow, risks, appliedMitigations, success, stop, owner = "", reviewer = "", example = false }) {
   return {
-    taskName: taskName.trim(), stakes, reversibility, frequency,
+    taskName: taskName.trim(), stakes, reversibility, frequency, owner: owner.trim(), reviewer: reviewer.trim(), example,
     capabilities: capabilities.map(c => ({...c})), workflow: workflow.map(n => ({...n})),
     counts: {
       human: workflow.filter(n => n.type === 'human').length,
@@ -59,7 +59,7 @@ export function makePilotPlan({ taskName, stakes, reversibility, frequency, capa
 export function formatPilotPlaybook(plan) {
   return [
     'CENTAUR DECISION COMPOSER — PROPOSED PILOT PLAYBOOK',
-    plan.taskName, 'Planning document only. No test cases have been run and no performance has been measured.',
+    plan.taskName, ...(plan.example ? ['FICTIONAL EXAMPLE — illustrative inputs, not observed results.'] : []), 'Planning document only. No test cases have been run and no performance has been measured.',
     '', 'TASK CONTEXT (subjective 0–100 ratings; not probabilities)',
     `Stakes: ${plan.stakes}/100 | Difficulty of reversal: ${plan.reversibility}/100 | Frequency: ${plan.frequency}/100`,
     '', 'CAPABILITY MAPPING', ...plan.capabilities.map(c => `- ${c.text}: ${c.domain}`),
@@ -67,7 +67,33 @@ export function formatPilotPlaybook(plan) {
     '', 'RULE-BASED RISK FLAGS (not exhaustive)',
     ...(plan.risks.length ? plan.risks.map(r => `- ${r.type}: ${r.description}\n  ${r.planned ? 'Planned safeguard' : 'Suggested safeguard (not yet selected)'}: ${r.mitigation}`) : ['No flags from the limited rule set; further review required.']),
     '', 'PILOT VALIDATION', ...plan.approach.map((s,i) => `${i+1}. ${s}`),
-    '', 'Success criteria: ' + plan.success, 'Stop/escalation criteria: ' + plan.stop,
-    'Assign a pilot owner and reviewer, confirm data permissions, and document results before rollout.'
+    '', 'Accountable human owner: ' + (plan.owner || 'Not yet assigned'), 'Independent pilot reviewer: ' + (plan.reviewer || 'Not yet assigned'), 'Success criteria: ' + plan.success, 'Stop/escalation criteria: ' + plan.stop,
+    'Confirm data permissions and document results before rollout.'
   ].join('\n');
+}
+
+
+/** One deterministic fictional brief. A new copy is used for every walkthrough. */
+export function createExample() {
+  return {
+    taskName: 'Prioritize incoming analytics requests for a weekly planning meeting',
+    stakes: 65, reversibility: 35, frequency: 70,
+    capabilities: [
+      {id:'e1',text:'Assess business urgency and stakeholder impact',domain:'human'},
+      {id:'e2',text:'Summarize request details and identify duplicate requests',domain:'ai'},
+      {id:'e3',text:'Check alignment with agreed strategic priorities',domain:'hybrid'},
+      {id:'e4',text:'Identify missing evidence and challenge assumptions',domain:'ai'},
+      {id:'e5',text:'Resolve conflicts and tradeoffs between teams',domain:'human'},
+      {id:'e6',text:'Approve and communicate the final backlog order',domain:'human'},
+    ],
+    workflow: [
+      {id:'ex1',type:'human',action:'Analytics lead records an independent priority order and rationale using the agreed criteria.'},
+      {id:'ex2',type:'ai',action:'Summarize approved intake data, flag duplicates and omissions, and challenge the preliminary ordering against the criteria.'},
+      {id:'ex3',type:'human',action:'Verify the AI critique against the intake records, resolve stakeholder tradeoffs and approve the backlog order.'},
+    ],
+    owner:'Analytics operations manager',
+    reviewer:'Independent BI quality lead',
+    success:'On 40 representative historical requests, match or improve blinded rubric scores for business alignment, urgency and evidence quality; reduce median review time by at least 20% versus the human-only baseline; no increase in critical prioritization errors.',
+    stop:'Stop on any unauthorized data disclosure or uncorrected critical prioritization error. Escalate unresolved material disagreements to the accountable analytics operations manager before changing the live backlog.',
+  };
 }
