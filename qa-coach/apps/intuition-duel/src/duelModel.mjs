@@ -19,7 +19,10 @@ export function validHistory(value) {
     .slice(-20).map(r=>({
       id:r.id,questionText:r.questionText, domain:r.domain,userEstimate:r.userEstimate,aiEstimate:r.aiEstimate,timestamp:r.timestamp,
       source:['model','illustrative','legacy'].includes(r.source)?r.source:'legacy',
-      ...(isProbability(r.revisedEstimate)?{revisedEstimate:r.revisedEstimate}:{})
+      ...(isProbability(r.revisedEstimate)?{revisedEstimate:r.revisedEstimate}:{}),
+      ...(r.kind==='real'||r.kind==='fictional'?{kind:r.kind}:{}),
+      ...(typeof r.resolutionDate==='string'?{resolutionDate:r.resolutionDate}:{}),
+      ...(typeof r.resolutionSource==='string'?{resolutionSource:r.resolutionSource}:{})
     }));
 }
 export function loadHistory(storage) {
@@ -53,12 +56,27 @@ export const PRESETS = [
   make('policy','Policy Forecasts','A fictional city council of nine members needs five votes to pass a transit pilot. Four members publicly support it, two oppose it, and three are undecided. No vote is scheduled yet. Will the pilot pass within 90 days?',55,'One more supporter is needed, but timing and uncertainty about undecided members make a confident estimate unwarranted.',['Four of five required votes are stated.','Three members remain undecided.'],['Public commitments can change.','The vote may not occur within 90 days.'],['What would undecided members need to support it?','How is a vote scheduled?'],['Are votes correlated rather than independent?','Could timing matter more than support?']),
   make('people','Interpersonal Predictions','A fictional 30-person team invites everyone to a voluntary mentoring program. In the previous program, 14 people attended at least half the sessions. This version offers flexible scheduling but coincides with a busy quarter. Will at least 15 employees attend half or more of the next six sessions?',50,'Past participation is just below the target. Flexible scheduling could help, while workload could offset it.',['Flexible scheduling reduces a practical barrier.','Previous participation nearly met the target.'],['A busy quarter could limit attendance.','Interest may differ from actual attendance.'],['What conflicts matter to this team?','Why did people stop attending last time?'],['Is the previous program comparable?','How exactly will attendance be tracked?'])
 ];
-export function normalizeGenerated(questions,domain) {
-  if (!Array.isArray(questions)||questions.length!==3) throw new Error('AI returned an incomplete set of scenarios. Please try again.');
+export function normalizeGenerated(questions,domain,kind='fictional') {
+  if (!Array.isArray(questions)||questions.length<1||questions.length>4) throw new Error('AI returned an incomplete set of scenarios. Please try again.');
   const nonempty=x=>typeof x==='string'&&x.trim().length>0;
   const reasonList=a=>Array.isArray(a)&&a.length>0&&a.every(x=>x&&nonempty(x.reason));
   const factors=a=>Array.isArray(a)&&a.length>0&&a.every(nonempty);
   if(!questions.every(q=>q&&nonempty(q.text)&&isProbability(q.aiEstimate)&&nonempty(q.aiRationale)&&nonempty(q.aiReasoningType)&&reasonList(q.aiRightRationale)&&reasonList(q.aiWrongRationale)&&factors(q.humanFactors)&&factors(q.aiFactors))||
       new Set(questions.map(q=>q.text.trim().toLowerCase())).size!==questions.length) throw new Error('AI returned an invalid scenario. Please try again.');
-  return questions.map((q,i)=>({...q,id:`generated-${Date.now()}-${i}`,domain,source:'model'}));
+  if(kind==='real'&&!questions.every(q=>validFutureDate(q.resolutionDate)&&nonempty(q.resolutionSource))) throw new Error('AI returned a question without a valid future deadline or resolution source. Please try again.');
+  return questions.slice(0,3).map((q,i)=>({...q,id:`generated-${Date.now()}-${i}`,domain,source:'model',kind}));
+}
+export function validFutureDate(value, today=new Date().toISOString().slice(0,10)){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<=today)return false;
+  const d=new Date(value+'T00:00:00Z');
+  return Number.isFinite(d.valueOf())&&d.toISOString().slice(0,10)===value;
+}
+export function freshQuestions(items,seen){
+  const normalize=t=>t.trim().toLowerCase().replace(/\s+/g,' ');
+  const past=new Set(seen.map(normalize));
+  return items.filter(q=>!past.has(normalize(q.text)));
+}
+export function summaryCounts(records){
+  const rows=validHistory(records);
+  return {higher:rows.filter(r=>r.userEstimate>r.aiEstimate).length,lower:rows.filter(r=>r.userEstimate<r.aiEstimate).length,equal:rows.filter(r=>r.userEstimate===r.aiEstimate).length};
 }

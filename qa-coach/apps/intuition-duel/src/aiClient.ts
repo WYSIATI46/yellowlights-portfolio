@@ -1,10 +1,10 @@
 // Same-origin shared Yellowlights.ai service; no provider credential or model in the browser.
-export async function callAI<T>(action: string, data: unknown): Promise<T> {
+export async function callAI<T>(action: string, data: unknown, signal?: AbortSignal): Promise<T> {
   const body = JSON.stringify({action,data});
   if (new TextEncoder().encode(body).length > 12000) throw new Error('Your input is too long. Shorten it and try again.');
   let response: Response;
   try {
-    response = await fetch('/api/ai', {method:'POST',headers:{'content-type':'application/json'},body,credentials:'same-origin',signal:AbortSignal.timeout(26000)});
+    response = await fetch('/api/ai', {method:'POST',headers:{'content-type':'application/json'},body,credentials:'same-origin',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(26000)]):AbortSignal.timeout(26000)});
   } catch { throw new Error('AI is temporarily unavailable. Your entries have not been changed.'); }
   let result: any;
   try { result = await response.json(); } catch { throw new Error('AI is temporarily unavailable.'); }
@@ -15,3 +15,4 @@ export async function callAI<T>(action: string, data: unknown): Promise<T> {
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('AI returned an incomplete response.');
   return result as T;
 }
+

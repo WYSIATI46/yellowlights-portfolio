@@ -28,21 +28,30 @@ const classifications=['Archetype','Phenomenon','Paradox','Compound'];
 const synthesis=obj({name:str,formula:str,description:str,useCase:str,type:{type:'string',enum:classifications}});
 const synthValid=v=>keys(v,['name','formula','description','useCase','type'])&&text(v.name,160)&&text(v.formula,100)&&text(v.description,1200)&&text(v.useCase,900)&&classifications.includes(v.type);
 const reasoningItem=obj({reason:str});
-const reasoningFactors=v=>Array.isArray(v)&&v.length===3&&v.every(x=>keys(x,['reason'])&&text(x.reason,450))&&new Set(v.map(x=>x.reason.trim().toLowerCase())).size===3;
+const reasoningFactors=v=>Array.isArray(v)&&v.length>=1&&v.length<=4&&v.every(x=>keys(x,['reason'])&&text(x.reason,450))&&new Set(v.map(x=>x.reason.trim().toLowerCase())).size===v.length;
 const forecastFactors=v=>Array.isArray(v)&&v.length>=1&&v.length<=6&&v.every(x=>text(x,500));
 const factorListSchema={...arr(str),description:'Two or three short, distinct phrases, each at most 20 words. At least one meaningful factor is required.'};
 const forecastReasoningTypes=['Base-rate reasoning','Mechanism-based reasoning','Scenario reasoning','Trend extrapolation','Analogy-based reasoning','Mixed reasoning'];
 const forecastQuestion=obj({text:str,aiEstimate:{type:'integer',description:'Whole percentage points, 0–100: use 35 for 35%, never 0.35.'},aiReasoningType:{type:'string',enum:forecastReasoningTypes},aiRationale:str,aiRightRationale:arr(reasoningItem),aiWrongRationale:arr(reasoningItem),humanFactors:factorListSchema,aiFactors:factorListSchema});
 const forecastChecks={text:v=>text(v,600),aiEstimate:v=>int(v,0,100),aiReasoningType:v=>forecastReasoningTypes.includes(v),aiRationale:v=>text(v,800),aiRightRationale:reasoningFactors,aiWrongRationale:reasoningFactors,humanFactors:forecastFactors,aiFactors:forecastFactors};
-const forecastValid=q=>keys(q,Object.keys(forecastQuestion.properties))&&Object.entries(forecastChecks).every(([k,test])=>test(q[k]));
+const futureDate=v=>{
+  if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+  const d=new Date(v+'T00:00:00Z');
+  return Number.isFinite(d.valueOf())&&d.toISOString().slice(0,10)===v&&v>new Date().toISOString().slice(0,10);
+};
+const realForecastQuestion=obj({...forecastQuestion.properties,resolutionDate:{...str,description:'A future date, YYYY-MM-DD, strictly after today.'},resolutionSource:{...str,description:'Name the public record or publication that could resolve the event; do not invent a citation or URL.'}});
+const realForecastChecks={...forecastChecks,resolutionDate:futureDate,resolutionSource:v=>text(v,250)};
+const forecastValid=(q,real=false)=>keys(q,Object.keys(real?realForecastQuestion.properties:forecastQuestion.properties))&&Object.entries(real?realForecastChecks:forecastChecks).every(([k,test])=>test(q[k]));
+// Accept a small, fully valid set if the provider returns fewer or one more than requested.
+const forecastSet=(r,real=false)=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length>=1&&r.questions.length<=4&&r.questions.every(q=>forecastValid(q,real))&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===r.questions.length;
 // Log only fixed field names and counts; never log prompts or generated text.
-const forecastDiagnostics=r=>{
+const forecastDiagnostics=(r,real=false)=>{
   if(!Array.isArray(r?.questions))return {questionCount:0,invalidFields:['questions']};
   const fields=new Set();
-  if(!keys(r,['questions'])||r.questions.length!==3)fields.add('questions');
+  if(!keys(r,['questions'])||r.questions.length<1||r.questions.length>4)fields.add('questions');
   for(const q of r.questions){
-    if(!keys(q,Object.keys(forecastQuestion.properties)))fields.add('questionShape');
-    for(const [k,test] of Object.entries(forecastChecks))if(!test(q?.[k]))fields.add(k);
+    if(!keys(q,Object.keys(real?realForecastQuestion.properties:forecastQuestion.properties)))fields.add('questionShape');
+    for(const [k,test] of Object.entries(real?realForecastChecks:forecastChecks))if(!test(q?.[k]))fields.add(k);
   }
   if(new Set(r.questions.map(q=>typeof q?.text==='string'?q.text.trim().toLowerCase():null)).size!==r.questions.length)fields.add('duplicateQuestions');
   return {questionCount:r.questions.length,invalidFields:[...fields]};
@@ -88,9 +97,14 @@ export const actions=Object.freeze({
     schema:obj({reply:str}),output:r=>keys(r,['reply'])&&text(r.reply,900),
   },
   'intuition.scenarios': {
-    maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),
-    system:prompt('Generate exactly 3 distinct fictional forecasting thought experiments in the given domain. Each question must clearly state the hypothetical setting, 2–4 concrete fictional facts shared with the human (including a relevant comparison rate if useful), a measurable yes/no outcome, and a deadline relative to the imagined start (not real dates). Estimate the event using only the facts visible in the question and explicitly stated assumptions. Do not invent additional case facts, cite real-world statistics, claim current facts, live sources, actual historical trends, or imply either humans or AI are inherently more accurate. The AI estimate is illustrative and uncalibrated. Return aiEstimate as an integer percentage from 0 to 100: for example, 35 for 35%, never 0.35. Choose aiReasoningType from the allowed short labels according to the approach described in the rationale. Give three distinct short reasons supporting and three against, each under 20 words; two or three short, distinct questions about missing contextual evidence in humanFactors and about assumptions or methodological checks in aiFactors (at most 20 words each; both are useful to humans and AI, not inherent comparative advantages). Keep the overall rationale under 40 words. Do not estimate numerical weights for reasons.'),
-    schema:obj({questions:arr(forecastQuestion)}),diagnose:forecastDiagnostics,output:r=>keys(r,['questions'])&&Array.isArray(r.questions)&&r.questions.length===3&&r.questions.every(forecastValid)&&new Set(r.questions.map(q=>q.text.trim().toLowerCase())).size===3,
+    maxTokens:2200, validate:d=>keys(d,['domain'])&&text(d.domain,160),
+    system:prompt('Generate 3 distinct fictional forecasting thought experiments in the given domain. Each must clearly state a hypothetical setting, 2–4 concrete fictional facts visible to both sides, a measurable yes/no event, and a deadline relative to the imagined start. Estimate using only the question facts and explicitly stated assumptions. Do not invent additional case facts or cite real statistics. If unable to deliver 3 complete questions, return 1 or 2 fully valid ones. The estimate is illustrative and uncalibrated. Return aiEstimate as an integer percentage from 0 to 100: for example, 35 for 35%, never 0.35. Use an allowed short reasoning label. Give two distinct short reasons for and two against the estimate, each at most 15 words; two short questions about missing contextual evidence in humanFactors and about methodological assumptions in aiFactors. These are review prompts for both sides, not inherent comparative advantages. Keep the rationale under 35 words. No numerical rationale weights.'),
+    schema:obj({questions:{...arr(forecastQuestion),description:'Three distinct complete questions, or one or two if necessary. Stop after three.'}}),diagnose:r=>forecastDiagnostics(r),output:r=>forecastSet(r),
+  },
+  'intuition.forecasts': {
+    maxTokens:2500, validate:d=>keys(d,['domain'])&&text(d.domain,160),
+    system:prompt('Today is '+new Date().toISOString().slice(0,10)+'. Generate 3 distinct, interesting prospective real-world forecasting questions in the given domain. Ask a precise yes/no question about a measurable public event with a future deadline (resolutionDate in YYYY-MM-DD, strictly after today). Identify a plausible public record that could resolve it (resolutionSource: name it, do not invent a URL or citation). State the measurable threshold and definition in the question itself, and avoid contests with inherently subjective or private outcomes. No personal medical, financial, legal, employment, or betting advice. Do not presume unverified recent facts or invent market data, statistics, studies, or current evidence. You have no live research tools. Use only general qualitative assumptions and explicitly identify missing evidence. The estimates are subjective model judgments, not validated forecasts. Return aiEstimate as a whole integer 0–100: 35 for 35%, never 0.35. Give a concise rationale under 35 words, two short distinct reasons for and against the estimate (max 15 words per reason), two short contextual evidence checks in humanFactors and two short model-assumption checks in aiFactors. No invented numerical rationale weights. If unable to produce 3 complete and distinct questions, return 1 or 2 complete questions instead, not partial JSON. Do not imply either AI or humans are inherently better.'),
+    schema:obj({questions:{...arr(realForecastQuestion),description:'Three distinct complete questions; one or two if necessary. Stop after three.'}}),diagnose:r=>forecastDiagnostics(r,true),output:r=>forecastSet(r,true),
   },
   'judgment.practice': {
     maxTokens:2000, validate:d=>keys(d,['domain'])&&text(d.domain,160),

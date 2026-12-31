@@ -12,6 +12,8 @@ const answers=Object.fromEntries(Object.keys(contexts).map(k=>[k,3]));
 const synth={name:'The loop',formula:'La + Sc',description:'Illustrative competing motives.',useCase:'A fictional team continues a pilot.',type:'Compound'};
 const weights=[{reason:'First factor'},{reason:'Second factor'},{reason:'Third factor'}];
 const forecasts=[1,2,3].map(i=>({text:'Fictional project '+i+': will it reach its target in six months?',aiEstimate:45,aiReasoningType:'Scenario reasoning',aiRationale:'An illustrative estimate only.',aiRightRationale:weights,aiWrongRationale:weights,humanFactors:['Local context','Motivation','Experience'],aiFactors:['Consistency','Compare options','Consider alternatives']}));
+const future=new Date(Date.now()+86400000*370).toISOString().slice(0,10);
+const realForecasts=forecasts.map((q,i)=>({...q,text:'Will public event '+i+' meet a defined threshold?',resolutionDate:future,resolutionSource:'Published annual report'}));
 const quiz=Array.from({length:10},(_,i)=>({text:'Practice statement '+i,isTrue:i%2===0,aiReasoning:'Provisional answer',difficulty:i<3?'Easy':i<6?'Medium':'Hard'}));
 const fitQuestions=['What specific decision does this dashboard support?','Who makes that decision, and on what cadence?','What action changes if the key metric moves up? Moves down?','What threshold or signal would trigger an intervention?','Is there a counter-metric that could reverse this interpretation?','What is the cost of acting on a false signal in either direction?'];
 const fit={gaps:[{type:'Threshold void',description:'No signal specified.'}],score:40,brief:['Define the owner','Choose a threshold','Document the next step']};
@@ -35,6 +37,7 @@ const cases=[
  ['ptce.analyze',{scenario:'A fictional team continues a pilot'},{title:'Possible mechanisms',assessment:'Consider sunk cost.',recommendation:'Review marginal future benefits.',elements:[{symbol:'Sc',reasoning:'Past spend may matter.'}]},{title:'Invalid',assessment:'A',recommendation:'B',elements:[{symbol:'ZZ',reasoning:'Unknown'}]}],
  ['ptce.roleplay',{archetype:synth,history:[{role:'user',content:'What would change your mind?'}]},{reply:'Perhaps a better alternative.'},{reply:''}],
  ['intuition.scenarios',{domain:'Product development'},{questions:forecasts},{questions:[{...forecasts[0],aiRightRationale:[{reason:'Invalid',weight:50}]}]}],
+ ['intuition.forecasts',{domain:'Technology Timelines'},{questions:realForecasts},{questions:[{...realForecasts[0],resolutionDate:'2020-01-01'}]}],
  ['judgment.practice',{domain:'Science'},{questions:quiz},{questions:quiz.slice(0,9)}],
  ['judgment.lesson',{domain:'Arithmetic',focus:'confidence_variation'},{lesson:'Try assigning different probabilities based on the strength of your evidence, then verify the answers.'},{lesson:''}],
  ['protocol.alternatives',{statement:'Choose a tool',objectives:'Cost',alternatives:['Buy']},{suggestions:['Lease','Build','Pilot'],rationale:'Different approaches'},{suggestions:['Buy','Build','Pilot'],rationale:'Duplicate'}],
@@ -126,4 +129,19 @@ test('Judgment safely trims a small overrun only after validating every distinct
  for(const list of [[...extras,{...quiz[0],text:'Thirteenth statement'}],[...quiz,quiz[0]],[...quiz,{...quiz[0],text:'Bad extra',isTrue:'false'}]]){
   const h=harness({questions:list});assert.equal((await h.handle(req('judgment.practice',{domain:'Science'}))).status,502);
  }
+});
+
+
+test('Intuition generation accepts 1–4 complete distinct questions but rejects out-of-range counts, duplicates, malformed rationale and past or invalid dates',()=>{
+ for(const action of ['intuition.scenarios','intuition.forecasts']){
+  const q=action==='intuition.forecasts'?realForecasts:forecasts;
+  for(const n of [1,2,3])assert.equal(actions[action].output({questions:q.slice(0,n)}),true);
+  assert.equal(actions[action].output({questions:[...q,{...q[0],text:'Extra question'}]}),true);
+  assert.equal(actions[action].output({questions:[]}),false);
+  assert.equal(actions[action].output({questions:[q[0],q[0]]}),false);
+  assert.equal(actions[action].output({questions:[{...q[0],aiRightRationale:[{reason:'Unsupported weight',weight:5}]}]}),false);
+  assert.equal(actions[action].output({questions:[{...q[0],aiRightRationale:[{reason:'A valid brief factor'}]}]}),true);
+ }
+ for(const date of ['2020-01-01','2030-02-30','tomorrow'])assert.equal(actions['intuition.forecasts'].output({questions:[{...realForecasts[0],resolutionDate:date}]}),false);
+ assert.equal(actions['intuition.forecasts'].output({questions:[{...realForecasts[0],resolutionSource:''}]}),false);
 });
