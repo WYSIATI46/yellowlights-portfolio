@@ -27,3 +27,8 @@
 - Prefer maintainable, minimal solutions over clever abstractions.
 - Distinguish confirmed defects from subjective improvement suggestions.
 - If a requested change conflicts with existing architecture or creates material risk, flag it before implementation.
+
+## Fictional example standard
+- Every `Try fictional example` experience starts at the first actionable stage (Stage 0 or equivalent), with example inputs prefilled where helpful. Never jump directly to the final report, memo, score, or other completed output.
+- Require the user to advance manually through all applicable stages, including any intermediate prediction, review, or resolution steps. Calculate the final output from the staged inputs, keep the example clearly labeled, and prefer a deterministic no-AI path when possible.
+- In pre-UAT, click the fictional example from the entry screen and verify the entire sequential path through the final deliverable; check that it does not begin at or bypass the results screen.

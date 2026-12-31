@@ -11,7 +11,7 @@ test('empty session and mixed probabilities handled explicitly',()=>{
 });
 
 import {brierScore, analyzeRound, resolveRecord} from '../qa-coach/apps/judgment-calibrator/src/calibrationSummary.mjs';
-import {BANK,builtInRound,numericalRound,exampleRound,validAIQuestions} from '../qa-coach/apps/judgment-calibrator/src/practiceBank.mjs';
+import {BANK,builtInRound,numericalRound,exampleRound,examplePracticeRound,validAIQuestions} from '../qa-coach/apps/judgment-calibrator/src/practiceBank.mjs';
 test('Brier scores at endpoints, neutral and invalid probability',()=>{
  assert.equal(brierScore(100,true),0);assert.equal(brierScore(0,false),0);
  assert.equal(brierScore(100,false),1);assert.equal(brierScore(0,true),1);
@@ -58,4 +58,14 @@ test('AI set validation rejects missing, duplicate and malformed content',()=>{
  assert.equal(validAIQuestions(good),true);assert.equal(validAIQuestions(good.slice(0,9)),false);
  assert.equal(validAIQuestions([...good.slice(0,9),good[0]]),false);
  assert.equal(validAIQuestions(good.map(q=>({...q,isTrue:'true'}))),false);
+});
+
+test('guided example starts with questions and prefilled probabilities, then builds the same report through resolution',()=>{
+ const example=examplePracticeRound();
+ assert.equal(example.length,10);
+ assert.equal(new Set(example.map(item=>item.question.id)).size,10);
+ const records=[];
+ for(const item of example){assert.equal(item.question.verified,true);records.push(resolveRecord(item.question,item.probability,''));}
+ assert.deepEqual(records,exampleRound());
+ assert.equal(analyzeRound(records).brier,analyzeRound(exampleRound()).brier);
 });

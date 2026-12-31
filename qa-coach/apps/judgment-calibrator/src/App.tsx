@@ -4,7 +4,7 @@ import { CartesianGrid, ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis
 import { callAI } from './aiClient';
 import { analyzeRound, brierScore, resolveRecord } from './calibrationSummary.mjs';
 import type { Question, Record as ForecastRecord } from './calibrationSummary.mjs';
-import { builtInRound, numericalRound, exampleRound, validAIQuestions } from './practiceBank.mjs';
+import { builtInRound, numericalRound, examplePracticeRound, validAIQuestions } from './practiceBank.mjs';
 
 type Stage='intro'|'setup'|'forecast'|'resolve'|'report';
 type Mode='mixed'|'numerical'|'ai';
@@ -14,6 +14,7 @@ const score=(v:number|null)=>v===null?'—':v.toFixed(3);
 const primary='jc-button jc-primary', secondary='jc-button jc-secondary';
 const titleFor=(mode:Mode,topic:string)=>mode==='mixed'?'Mixed reasoning':mode==='numerical'?'Numerical estimation':topic;
 const presets=[0,10,25,50,75,90,100];
+const EXAMPLE=examplePracticeRound();
 
 export default function App(){
   const [stage,setStage]=useState<Stage>('intro');
@@ -42,7 +43,7 @@ export default function App(){
   const validResolution=actual!==null&&evidence.trim().length>0;
   const roundTitle=sample?'Fictional practice round':titleFor(mode,topic==='Custom topic'?custom.trim():topic);
   const currentStage=stage==='setup'?0:stage==='forecast'||stage==='resolve'?1:2;
-  const targetLength=sample?records.length:questions.length;
+  const targetLength=questions.length;
   const resolvedCount=records.length;
   const displayProbability=probability??50;
 
@@ -52,16 +53,19 @@ export default function App(){
     previous.current=key;
   },[stage,index]);
 
-  function clearQuestion(){setProbability(null);setReasoning('');setActual(null);setEvidence('');}
+  function clearQuestion(preset:number|null=null){setProbability(preset);setReasoning('');setActual(null);setEvidence('');}
   function reset(next:Stage='intro'){
     request.current++;setLoading(false);setError('');setLesson('');setLessonError('');setLessonLoading(false);
     setQuestions([]);setRecords([]);setIndex(0);clearQuestion();setSample(false);setStage(next);
   }
   function demo(){
-    reset('report');setSample(true);setRecords(exampleRound());
+    reset('setup');setMode('mixed');setLength(EXAMPLE.length);setSample(true);
   }
   async function start(){
     if(loading)return;
+    if(sample){
+      setQuestions(EXAMPLE.map(item=>item.question));setRecords([]);setIndex(0);clearQuestion(EXAMPLE[0].probability);setStage('forecast');return;
+    }
     const domain=topic==='Custom topic'?custom.trim():topic;
     if(mode==='ai'&&!domain)return;
     const id=++request.current;
@@ -89,9 +93,10 @@ export default function App(){
     const record=resolveRecord(q,probability,reasoning,skip?null:actual,skip?'':evidence);
     setRecords(prev=>[...prev.filter(r=>r.id!==record.id),record]);
     if(index+1>=questions.length){setStage('report');}
-    else {setIndex(i=>i+1);clearQuestion();setStage('forecast');}
+    else {setIndex(i=>i+1);clearQuestion(sample?EXAMPLE[index+1].probability:null);setStage('forecast');}
   }
   function endEarly(){
+    if(sample){reset();return;}
     if(records.length===0&&stage!=='resolve'){reset('setup');return;}
     if(stage==='resolve'&&q&&probability!==null){
       const record=resolveRecord(q,probability,reasoning,actual,evidence);
@@ -125,24 +130,25 @@ export default function App(){
       {stage==='setup'&& <section className="jc-card jc-setup">
         <button className="jc-text-button" onClick={()=>reset()}><ArrowLeft size={16}/> Back</button>
         <h1 ref={heading} tabIndex={-1}>Choose your practice</h1>
-        <p className="jc-lede">Start with resolved questions, or explore a topic of your choice with AI.</p>
+        {sample&&<span className="jc-tag jc-sample">Fictional example</span>}
+        <p className="jc-lede">{sample?'The practice type and round length are prefilled. Begin the round, then lock and resolve each example prediction to see how the report is built.':'Start with resolved questions, or explore a topic of your choice with AI.'}</p>
         <div className="jc-mode-grid" role="group" aria-label="Practice type">
           {([{id:'mixed',name:'Mixed reasoning',icon:Brain,description:'Probability, logic and numerical judgment. Built-in answer keys.',sub:'Ready to score'},
             {id:'numerical',name:'Numerical estimation',icon:Target,description:'Fresh estimation problems with calculable outcomes.',sub:'Ready to score'},
-            {id:'ai',name:'AI topic practice',icon:Sparkles,description:'Generate statements in a topic you choose. Verify answers yourself.',sub:'Independent verification required'}] as const).map(m=><button key={m.id} type="button" className={'jc-mode '+(mode===m.id?'selected':'')} aria-pressed={mode===m.id} disabled={loading} onClick={()=>{setMode(m.id);setError('');}}><m.icon size={23}/><strong>{m.name}</strong><span>{m.description}</span><small>{m.sub}</small>{mode===m.id&&<Check className="jc-mode-check" size={19}/>}</button>)}
+            {id:'ai',name:'AI topic practice',icon:Sparkles,description:'Generate statements in a topic you choose. Verify answers yourself.',sub:'Independent verification required'}] as const).map(m=><button key={m.id} type="button" className={'jc-mode '+(mode===m.id?'selected':'')} aria-pressed={mode===m.id} disabled={loading||(sample&&m.id!=='mixed')} onClick={()=>{setMode(m.id);setError('');}}><m.icon size={23}/><strong>{m.name}</strong><span>{m.description}</span><small>{m.sub}</small>{mode===m.id&&<Check className="jc-mode-check" size={19}/>}</button>)}
         </div>
         {mode==='ai'?<div className="jc-setup-panel"><label htmlFor="topic">Topic</label><select id="topic" value={topic} disabled={loading} onChange={e=>{setTopic(e.target.value);setError('');}}>{[...topics,'Custom topic'].map(t=><option key={t}>{t}</option>)}</select>
           {topic==='Custom topic'&&<><label htmlFor="custom">Custom topic</label><input id="custom" value={custom} maxLength={160} placeholder="e.g. American economic history" disabled={loading} onChange={e=>setCustom(e.target.value)}/></>}
-          <p className="jc-muted">10 AI-generated statements. Only the topic is sent to AI. Suggested answers are not verified.</p></div>:<div className="jc-setup-panel"><label>Round length</label><div className="jc-segment" role="group" aria-label="Round length">{[5,10].map(n=><button type="button" key={n} aria-pressed={length===n} className={length===n?'selected':''} onClick={()=>setLength(n)}>{n} questions {n===5?'· Warm-up':'· Full round'}</button>)}</div><p className="jc-muted">No AI required. A small round is practice, not a reliable estimate of your long-term calibration.</p></div>}
+          <p className="jc-muted">10 AI-generated statements. Only the topic is sent to AI. Suggested answers are not verified.</p></div>:<div className="jc-setup-panel"><label>Round length</label><div className="jc-segment" role="group" aria-label="Round length">{[5,10].map(n=><button type="button" key={n} aria-pressed={length===n} className={length===n?'selected':''} disabled={sample&&n!==EXAMPLE.length} onClick={()=>setLength(n)}>{n} questions {n===5?'· Warm-up':'· Full round'}</button>)}</div><p className="jc-muted">No AI required. A small round is practice, not a reliable estimate of your long-term calibration.</p></div>}
         {error&&<div role="alert" className="jc-notice warning"><Info size={19}/><div>{error}</div></div>}
-        <div className="jc-actions"><button className={primary} disabled={loading||(mode==='ai'&&topic==='Custom topic'&&!custom.trim())} onClick={start}>{loading?<><Loader2 size={18} className="jc-spin"/> Preparing questions…</>:<>Begin round <ArrowRight size={18}/></>}</button>{loading&&<button className={secondary} onClick={()=>{request.current++;setLoading(false);}}>Cancel</button>}</div>
+        <div className="jc-actions"><button className={primary} disabled={loading||(mode==='ai'&&topic==='Custom topic'&&!custom.trim())} onClick={start}>{loading?<><Loader2 size={18} className="jc-spin"/> Preparing questions…</>:<>Begin round <ArrowRight size={18}/></>}</button>{loading&&<button className={secondary} onClick={()=>{request.current++;setLoading(false);}}>Cancel</button>}{sample&&<button className={secondary} onClick={()=>reset('setup')}>Switch to my own practice</button>}</div>
       </section>}
       {(stage==='forecast'||stage==='resolve')&&q&&<div className="jc-layout">
         <section className="jc-card jc-question">
-          <div className="jc-question-meta"><p className="jc-eyebrow">Question {index+1} of {questions.length}</p><span className="jc-tag">{q.domain}</span></div>
+          <div className="jc-question-meta"><p className="jc-eyebrow">Question {index+1} of {questions.length}</p><span className="jc-tag">{q.domain}</span></div>{sample&&<span className="jc-tag jc-sample">Fictional example</span>}
           {stage==='forecast'?<>
             <h1 ref={heading} tabIndex={-1}>{q.text}</h1>
-            <div className="jc-probability"><div><label htmlFor="probability">Probability the statement is true</label><p className="jc-muted">Estimate from 0% (certain false) to 100% (certain true).</p></div><strong aria-live="polite">{probability===null?'—':probability+'%'}</strong></div>
+            <div className="jc-probability"><div><label htmlFor="probability">Probability the statement is true</label><p className="jc-muted">{sample?'A sample probability is prefilled. Keep it or adjust it before locking the prediction.':'Estimate from 0% (certain false) to 100% (certain true).'}</p></div><strong aria-live="polite">{probability===null?'—':probability+'%'}</strong></div>
             <input id="probability" className="jc-range" type="range" min={0} max={100} step={1} value={displayProbability} onChange={e=>setProbability(Number(e.target.value))} aria-valuetext={probability===null?'Not yet selected':probability+' percent true'}/>
             <div className="jc-range-labels"><span>Certain false</span><span>Unsure</span><span>Certain true</span></div>
             <div className="jc-presets" role="group" aria-label="Probability shortcuts">{presets.map(p=><button key={p} type="button" aria-pressed={probability===p} onClick={()=>setProbability(p)}>{p}%</button>)}</div>
@@ -161,7 +167,7 @@ export default function App(){
             <div className="jc-actions">{q.verified||validResolution?<button className={primary} onClick={()=>next()}>{index===questions.length-1?'View calibration report':'Record & next question'} <ChevronRight size={18}/></button>:<button className={primary} disabled>Record resolved outcome <ChevronRight size={18}/></button>}{!q.verified&&<button className={secondary} onClick={()=>next(true)}>{index===questions.length-1?'Skip score & view report':'Skip scoring & continue'}</button>}</div>
           </>}
         </section>
-        <aside className="jc-card jc-sidebar"><p className="jc-eyebrow">This practice round</p><h2>{roundTitle}</h2><div className="jc-row jc-between"><span>Completed</span><strong>{resolvedCount} of {questions.length}</strong></div><div className="jc-progress" role="progressbar" aria-label="Questions completed" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={resolvedCount}><span style={{width:(resolvedCount/questions.length*100)+'%'}}/></div><div className="jc-side-stat"><span>Scored</span><strong>{result.scored}</strong></div><div className="jc-side-stat"><span>Unscored</span><strong>{result.unscored}</strong></div><hr/><p className="jc-muted"><strong>Calibration is a pattern, not one answer.</strong> Choose the probability you genuinely believe, rather than trying to maximize the score after the fact.</p><p className="jc-muted">This round stays in your current browser session. Refreshing clears it.</p><button className="jc-text-button" onClick={endEarly}>{canFinish?'Finish early & view report':'Cancel round'} <ChevronRight size={15}/></button></aside>
+        <aside className="jc-card jc-sidebar"><p className="jc-eyebrow">This practice round</p><h2>{roundTitle}</h2><div className="jc-row jc-between"><span>Completed</span><strong>{resolvedCount} of {questions.length}</strong></div><div className="jc-progress" role="progressbar" aria-label="Questions completed" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={resolvedCount}><span style={{width:(resolvedCount/questions.length*100)+'%'}}/></div><div className="jc-side-stat"><span>Scored</span><strong>{result.scored}</strong></div><div className="jc-side-stat"><span>Unscored</span><strong>{result.unscored}</strong></div><hr/><p className="jc-muted"><strong>Calibration is a pattern, not one answer.</strong> Choose the probability you genuinely believe, rather than trying to maximize the score after the fact.</p><p className="jc-muted">This round stays in your current browser session. Refreshing clears it.</p><button className="jc-text-button" onClick={endEarly}>{sample?'Exit fictional example':canFinish?'Finish early & view report':'Cancel round'} <ChevronRight size={15}/></button></aside>
       </div>}
       {stage==='report'&&<section className="jc-card jc-report">
         <div className="jc-report-heading"><div>{sample&&<span className="jc-tag jc-sample">Fictional example · not your results</span>}<h1 ref={heading} tabIndex={-1}>Calibration report</h1><p className="jc-lede">{roundTitle} · {records.length} of {targetLength} statements completed{!sample&&records.length<targetLength?' (partial round)':''}</p></div><button className={secondary+' jc-no-print'} onClick={()=>window.print()}><Printer size={17}/> Print / save PDF</button></div>

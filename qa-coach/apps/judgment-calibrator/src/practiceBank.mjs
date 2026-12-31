@@ -40,13 +40,17 @@ export function numericalRound(count=10,random=Math.random) {
 export function validAIQuestions(value) {
   return Array.isArray(value)&&value.length===10&&value.every(q=>q&&typeof q.text==='string'&&q.text.trim().length>0&&q.text.length<=350&&typeof q.isTrue==='boolean'&&typeof q.aiReasoning==='string'&&q.aiReasoning.trim().length>0&&q.aiReasoning.length<=500)&&new Set(value.map(q=>q.text.trim().toLowerCase())).size===10;
 }
-export function exampleRound() {
+export function examplePracticeRound() {
   const probabilities=[20,20,20,20,20,80,80,80,80,80];
   const outcomes=[true,false,false,false,false,true,true,true,false,false];
   const pool=[...BANK];
   return probabilities.map((confidence,i)=>{
     const idx=pool.findIndex(q=>q.isTrue===outcomes[i]);
     const q=pool.splice(idx,1)[0];
-    return {id:q.id,domain:q.domain,text:q.text,confidence,reasoning:'',actual:q.isTrue,origin:'built-in',suggested:q.isTrue,source:'Built-in answer key',explanation:q.explanation};
+    return {question:q, probability:confidence};
   });
+}
+
+export function exampleRound() {
+  return examplePracticeRound().map(({question:q,probability:confidence})=>({id:q.id,domain:q.domain,text:q.text,confidence,reasoning:'',actual:q.isTrue,origin:'built-in',suggested:q.isTrue,source:'Built-in answer key',explanation:q.explanation}));
 }
